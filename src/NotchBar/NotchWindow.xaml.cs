@@ -118,12 +118,12 @@ public partial class NotchWindow : Window
             _closeDelay.Stop();
             _autoShown = false; // opened by itself, now the user is here: normal hover rules
             _autoHide.Stop();
-            if (!_open) StartOpen();
+            if (!_open && !PromptShown) StartOpen();
         };
         NotchRoot.MouseLeave += (_, _) => { _openDelay.Stop(); StartClose(); };
         NotchRoot.MouseLeftButtonUp += (_, e) =>
         {
-            if (!_open && !(e.OriginalSource is DependencyObject d && IsInside<ButtonBase>(d))) { _openDelay.Stop(); SetOpen(true); }
+            if (!_open && !PromptShown && !(e.OriginalSource is DependencyObject d && IsInside<ButtonBase>(d))) { _openDelay.Stop(); SetOpen(true); }
         };
         NotchRoot.MouseRightButtonUp += (_, e) => { e.Handled = true; ShowMenu(); };
         NotchRoot.MouseWheel += OnWheel;
@@ -172,12 +172,16 @@ public partial class NotchWindow : Window
         BtnTimerBack.Click += (_, _) => ShowTimer(false);
         BtnTimerPause.Click += (_, _) =>
         {
-            if (_timer.Paused) _timer.Resume(); else _timer.Pause();
+            if (_timer.Waiting) _timer.StartNext();
+            else if (_timer.Paused) _timer.Resume();
+            else _timer.Pause();
             UpdateTimerDisplay();
         };
         BtnTimerPlus.Click += (_, _) => { _timer.AddMinute(); UpdateTimerDisplay(); };
         BtnTimerSkip.Click += (_, _) => { _timer.Skip(); UpdateTimerDisplay(); };
         BtnTimerStop.Click += (_, _) => { _timer.Stop(); _timerDoneNote = null; UpdateTimerDisplay(); ApplyLayout(true); };
+        BtnPromptStart.Click += (_, _) => { _timer.StartNext(); UpdateTimerDisplay(); };
+        BtnPromptStop.Click += (_, _) => { _timer.Stop(); _timerDoneNote = null; UpdateTimerDisplay(); };
         BtnPomodoro.Click += (_, _) =>
         {
             _timer.StartPomodoro(_s.PomodoroFocus, _s.PomodoroBreak);
@@ -245,6 +249,27 @@ public partial class NotchWindow : Window
         var exit = new MenuItem { Header = Lang.T("إغلاق النوتش", "Quit NotchBar") };
         exit.Click += (_, _) => Application.Current.Shutdown();
         menu.Items.Add(settings);
+        if (_s.MicIndicator)
+        {
+            // e.g. while recording a screen video: hide the red dot for a while
+            if (DateTime.Now < _micSnoozeUntil)
+            {
+                var show = new MenuItem { Header = Lang.T("إظهار مؤشر المايكروفون", "Show the microphone indicator") };
+                show.Click += (_, _) => SnoozeMic(TimeSpan.Zero);
+                menu.Items.Add(show);
+            }
+            else
+            {
+                var hide = new MenuItem { Header = Lang.T("إخفاء مؤشر المايكروفون", "Hide the microphone indicator") };
+                var hour = new MenuItem { Header = Lang.T("لمدة ساعة", "For 1 hour") };
+                hour.Click += (_, _) => SnoozeMic(TimeSpan.FromHours(1));
+                var untilQuit = new MenuItem { Header = Lang.T("حتى إغلاق النوتش", "Until NotchBar restarts") };
+                untilQuit.Click += (_, _) => SnoozeMic(TimeSpan.FromDays(365));
+                hide.Items.Add(hour);
+                hide.Items.Add(untilQuit);
+                menu.Items.Add(hide);
+            }
+        }
         menu.Items.Add(new Separator());
         menu.Items.Add(exit);
         Native.SetForegroundWindow(_hwnd); // lets the menu close when clicking elsewhere
@@ -309,7 +334,7 @@ public partial class NotchWindow : Window
     void UpdateInputMode()
     {
         if (_hwnd == IntPtr.Zero) return;
-        bool want = _s.ClickThrough && !_open;
+        bool want = _s.ClickThrough && !_open && !PromptShown; // the prompt's buttons must be clickable
         if (want != _clickThrough)
         {
             Native.SetClickThrough(_hwnd, want);
@@ -479,9 +504,17 @@ public partial class NotchWindow : Window
         bool devices = _open && _view == View.Devices;
         bool timer = _open && _view == View.Timer;
 
+        bool prompt = !_open && PromptShown;
+
         double w, h, r;
         double openW = m.OpenW + (_media.Sources.Count >= 2 ? MultiSourceExtra : 0);
-        if (timer)
+        if (prompt)
+        {
+            w = m.OpenW + MultiSourceExtra;
+            h = 44;
+            r = m.OpenRadius - 4;
+        }
+        else if (timer)
         {
             w = m.OpenW + MultiSourceExtra;
             h = Math.Max(m.OpenH, 172);
@@ -548,7 +581,8 @@ public partial class NotchWindow : Window
         // cross-fade between small, player, clock and sound list
         int fade = animate ? 160 : 0;
         int inDelay = _open ? 140 : 0;
-        Fade(Collapsed, _open ? 0 : 1, fade, _open ? 0 : 120);
+        Fade(Collapsed, _open || prompt ? 0 : 1, fade, _open || prompt ? 0 : 120);
+        Fade(TimerPrompt, prompt ? 1 : 0, fade, prompt ? 140 : 0);
         bool player = _open && !mixer && !devices && !timer;
         Fade(ExpMedia, player && media ? 1 : 0, fade, inDelay);
         Fade(ExpClock, player && !media ? 1 : 0, fade, inDelay);
@@ -1130,7 +1164,7 @@ public partial class NotchWindow : Window
     string? _trackSig, _pendingPeekSig;
     DateTime _pendingPeekAt;
     int _tickCount;
-    bool _timerWasActive;
+    bool _timerWasActive, _promptWasShown;
     string? _timerDoneNote;
     DateTime _timerDoneAt;
 
@@ -1236,14 +1270,17 @@ public partial class NotchWindow : Window
                 : Lang.T("✓ انتهت جلسة البومودورو", "✓ Pomodoro session complete");
         }
         if (_s.TimerSound) Native.Chime();
-        UpdateTimerDisplay();
-        AutoShow(View.Timer, ev is TimerEvent.Finished or TimerEvent.SessionDone ? 8000 : 5000);
+        UpdateTimerDisplay(); // a Pomodoro phase change shows the "start next" bar on the notch
+        if (ev is TimerEvent.Finished or TimerEvent.SessionDone) AutoShow(View.Timer, 8000);
     }
 
     static TimeSpan RoundUp(TimeSpan t) => TimeSpan.FromSeconds(Math.Ceiling(t.TotalSeconds - 0.05));
 
+    /// <summary>Pomodoro waits for "start": the notch grows a little with a button.</summary>
+    bool PromptShown => _timer.Waiting;
+
     Brush? TimerBrush() =>
-        _timer.Paused ? null : _timer.IsBreak ? BreakBrush : (Brush)FindResource("Accent");
+        _timer.Paused || _timer.Waiting ? null : _timer.IsBreak ? BreakBrush : (Brush)FindResource("Accent");
 
     /// <summary>Countdown on the small notch, the status pills and the timer page.</summary>
     void UpdateTimerDisplay()
@@ -1261,11 +1298,40 @@ public partial class NotchWindow : Window
             _lastMinute = -1;
             UpdateClock();
         }
-        bool changed = active != _timerWasActive;
+        bool changed = active != _timerWasActive || _timer.Waiting != _promptWasShown;
         _timerWasActive = active;
+        if (_timer.Waiting != _promptWasShown)
+        {
+            _promptWasShown = _timer.Waiting;
+            UpdateInputMode();
+        }
+        if (_timer.Waiting) UpdatePrompt();
 
         UpdateStatus(force: changed); // re-lays out the notch when something appeared or went
         if (_view == View.Timer) UpdateTimerPage();
+    }
+
+    const string CoffeeGlyph = "M4,8 H16 V14 A5,5 0 0 1 11,19 H9 A5,5 0 0 1 4,14 Z M16,9 H18 A2.5,2.5 0 0 1 18,14 H16 V12.5 H18 A1,1 0 0 0 18,10.5 H16 Z M3,20 H17 V22 H3 Z";
+
+    /// <summary>The bar shown between Pomodoro phases: what ended, and a button for what comes next.</summary>
+    void UpdatePrompt()
+    {
+        int round = _timer.Round, minutes = (int)Math.Round(_timer.Total.TotalMinutes);
+        bool toBreak = _timer.Phase != PomodoroPhase.Focus;
+        TimerPrompt.FlowDirection = Lang.Dir;
+        PromptIcon.Data = Geometry.Parse(toBreak ? CoffeeGlyph : TomatoGlyph);
+        PromptIcon.Fill = toBreak ? BreakBrush : TomatoBrush;
+        PromptText.Text = ClockFormat.Digits(toBreak
+            ? Lang.T($"انتهت جولة التركيز {round} من {FocusTimer.Rounds}", $"Focus round {round} of {FocusTimer.Rounds} done")
+            : Lang.T("انتهت الاستراحة", "Break is over"), _s);
+        PromptStartText.Text = ClockFormat.Digits(_timer.Phase switch
+        {
+            PomodoroPhase.Break => Lang.T($"ابدأ الاستراحة · {minutes} د", $"Start break · {minutes} min"),
+            PomodoroPhase.LongBreak => Lang.T($"ابدأ الاستراحة الطويلة · {minutes} د", $"Start long break · {minutes} min"),
+            _ => Lang.T($"ابدأ الجولة {round} · {minutes} د", $"Start round {round} · {minutes} min"),
+        }, _s);
+        BtnPromptStart.Background = toBreak ? BreakBrush : (Brush)FindResource("Accent");
+        BtnPromptStop.ToolTip = Lang.T("إنهاء البومودورو", "End Pomodoro");
     }
 
     void UpdateTimerPage()
@@ -1299,11 +1365,13 @@ public partial class NotchWindow : Window
                 PomodoroPhase.Break => Lang.T("استراحة قصيرة", "Short break"),
                 _ => Lang.T("استراحة طويلة", "Long break"),
             };
-        if (_timer.Paused) phase += Lang.T(" · متوقف", " · paused");
+        if (_timer.Waiting) phase = Lang.T("التالي: ", "Next: ") + phase;
+        else if (_timer.Paused) phase += Lang.T(" · متوقف", " · paused");
         TimerPhase.Text = ClockFormat.Digits(phase, _s);
 
-        TimerPauseIcon.Data = Geometry.Parse(_timer.Paused ? PlayGlyph : PauseGlyph);
-        BtnTimerPause.ToolTip = _timer.Paused ? Lang.T("متابعة", "Resume") : Lang.T("إيقاف مؤقت", "Pause");
+        TimerPauseIcon.Data = Geometry.Parse(_timer.Paused || _timer.Waiting ? PlayGlyph : PauseGlyph);
+        BtnTimerPause.ToolTip = _timer.Waiting ? Lang.T("ابدأ", "Start")
+            : _timer.Paused ? Lang.T("متابعة", "Resume") : Lang.T("إيقاف مؤقت", "Pause");
         BtnTimerPlus.Visibility = _timer.Kind == TimerKind.Simple ? Visibility.Visible : Visibility.Collapsed;
         BtnTimerSkip.Visibility = _timer.Kind == TimerKind.Pomodoro ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -1426,9 +1494,18 @@ public partial class NotchWindow : Window
         UpdateStatus(force: false);
     }
 
+    DateTime _micSnoozeUntil;
+
+    void SnoozeMic(TimeSpan time)
+    {
+        _micSnoozeUntil = DateTime.Now + time;
+        ReadMic();
+    }
+
     void ReadMic()
     {
-        var apps = _s.MicIndicator ? Mic.AppsUsing() : new List<string>();
+        bool snoozed = DateTime.Now < _micSnoozeUntil;
+        var apps = _s.MicIndicator && !snoozed ? Mic.AppsUsing() : new List<string>();
         apps.RemoveAll(a => a.Equals("NotchBar", StringComparison.OrdinalIgnoreCase));
         bool muted = apps.Count > 0 && (Mic.IsMuted() ?? false);
         if (muted == _micMuted && apps.SequenceEqual(_micApps)) return;

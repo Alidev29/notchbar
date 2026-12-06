@@ -7,6 +7,7 @@ public enum PomodoroPhase { Focus, Break, LongBreak }
 
 /// <summary>
 /// A countdown, or a Pomodoro session (focus / short break × 4, then a long break).
+/// Between Pomodoro phases it waits (<see cref="Waiting"/>) until the user starts the next one.
 /// Pure logic: the notch calls <see cref="Tick"/> once a second and shows the state.
 /// </summary>
 internal sealed class FocusTimer
@@ -17,6 +18,8 @@ internal sealed class FocusTimer
     public PomodoroPhase Phase { get; private set; }
     public int Round { get; private set; } = 1;
     public bool Paused { get; private set; }
+    /// <summary>Pomodoro: a phase ended; <see cref="Phase"/> is the next one, waiting for <see cref="StartNext"/>.</summary>
+    public bool Waiting { get; private set; }
     /// <summary>Length of the current countdown or phase.</summary>
     public TimeSpan Total { get; private set; }
     /// <summary>Minutes of the last simple timer, to offer "again".</summary>
@@ -37,6 +40,7 @@ internal sealed class FocusTimer
         get
         {
             if (!Active) return TimeSpan.Zero;
+            if (Waiting) return Total;
             if (Paused) return _left;
             var l = _endsAt - DateTime.Now;
             return l > TimeSpan.Zero ? l : TimeSpan.Zero;
@@ -44,7 +48,7 @@ internal sealed class FocusTimer
     }
 
     /// <summary>0 at the start, 1 at the end.</summary>
-    public double Progress => !Active || Total <= TimeSpan.Zero ? 0 : Math.Clamp(1 - Left / Total, 0, 1);
+    public double Progress => !Active || Waiting || Total <= TimeSpan.Zero ? 0 : Math.Clamp(1 - Left / Total, 0, 1);
 
     public void StartSimple(int minutes)
     {
@@ -67,26 +71,42 @@ internal sealed class FocusTimer
     {
         Total = length;
         Paused = false;
+        Waiting = false;
         _endsAt = DateTime.Now + length;
+    }
+
+    /// <summary>Pomodoro: start the phase that is waiting.</summary>
+    public void StartNext()
+    {
+        if (Active && Waiting) Begin(Total);
+    }
+
+    /// <summary>Pomodoro: the next phase is ready; wait for the user.</summary>
+    void Ready(PomodoroPhase phase, int minutes)
+    {
+        Phase = phase;
+        Total = TimeSpan.FromMinutes(minutes);
+        Paused = false;
+        Waiting = true;
     }
 
     public void Pause()
     {
-        if (!Active || Paused) return;
+        if (!Active || Paused || Waiting) return;
         _left = Left;
         Paused = true;
     }
 
     public void Resume()
     {
-        if (!Active || !Paused) return;
+        if (!Active || !Paused || Waiting) return;
         _endsAt = DateTime.Now + _left;
         Paused = false;
     }
 
     public void AddMinute()
     {
-        if (!Active) return;
+        if (!Active || Waiting) return;
         var one = TimeSpan.FromMinutes(1);
         Total += one;
         if (Paused) _left += one; else _endsAt += one;
@@ -96,9 +116,10 @@ internal sealed class FocusTimer
     {
         Kind = TimerKind.None;
         Paused = false;
+        Waiting = false;
     }
 
-    /// <summary>Pomodoro: end the current phase now.</summary>
+    /// <summary>Pomodoro: end the current phase now (or pass over the one that is waiting).</summary>
     public void Skip()
     {
         if (Kind == TimerKind.Pomodoro) Advance();
@@ -106,7 +127,7 @@ internal sealed class FocusTimer
 
     public void Tick()
     {
-        if (Active && !Paused && DateTime.Now >= _endsAt) Advance();
+        if (Active && !Paused && !Waiting && DateTime.Now >= _endsAt) Advance();
     }
 
     void Advance()
@@ -120,20 +141,17 @@ internal sealed class FocusTimer
         switch (Phase)
         {
             case PomodoroPhase.Focus when Round >= Rounds:
-                Phase = PomodoroPhase.LongBreak;
-                Begin(TimeSpan.FromMinutes(_breakMin * 3));
-                Alert?.Invoke(TimerEvent.BreakStarted);
+                Ready(PomodoroPhase.LongBreak, _breakMin * 3);
+                Alert?.Invoke(TimerEvent.BreakReady);
                 break;
             case PomodoroPhase.Focus:
-                Phase = PomodoroPhase.Break;
-                Begin(TimeSpan.FromMinutes(_breakMin));
-                Alert?.Invoke(TimerEvent.BreakStarted);
+                Ready(PomodoroPhase.Break, _breakMin);
+                Alert?.Invoke(TimerEvent.BreakReady);
                 break;
             case PomodoroPhase.Break:
                 Round++;
-                Phase = PomodoroPhase.Focus;
-                Begin(TimeSpan.FromMinutes(_focusMin));
-                Alert?.Invoke(TimerEvent.FocusStarted);
+                Ready(PomodoroPhase.Focus, _focusMin);
+                Alert?.Invoke(TimerEvent.FocusReady);
                 break;
             default: // the long break is over: the session is done
                 Kind = TimerKind.None;
@@ -143,4 +161,4 @@ internal sealed class FocusTimer
     }
 }
 
-public enum TimerEvent { Finished, BreakStarted, FocusStarted, SessionDone }
+public enum TimerEvent { Finished, BreakReady, FocusReady, SessionDone }

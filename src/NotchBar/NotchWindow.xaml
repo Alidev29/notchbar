@@ -270,6 +270,30 @@
                         </StackPanel>
                     </Grid>
 
+                    <!-- ===== Pomodoro: a phase ended, start the next one (a slightly bigger notch) ===== -->
+                    <Grid x:Name="TimerPrompt" Margin="12,0,8,0" Opacity="0" IsHitTestVisible="False">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Path x:Name="PromptIcon" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="PromptText" Grid.Column="1" Margin="8,0" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource NotchFg}" TextTrimming="CharacterEllipsis"/>
+                        <Button x:Name="BtnPromptStart" Grid.Column="2" Style="{StaticResource Pill}" BorderBrush="Transparent"
+                                Background="{DynamicResource Accent}" Foreground="#0B1220" FontWeight="SemiBold">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Width="9" Height="9" Stretch="Uniform" Margin="4,0,5,0" Fill="#0B1220" Data="M8,5 V19 L19,12 Z" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="PromptStartText" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="BtnPromptStop" Grid.Column="3" Style="{StaticResource IconButton}" Width="26" Height="26" Margin="4,0,0,0">
+                            <Path Style="{StaticResource Icon}" Width="10" Height="10"
+                                  Data="M6.4,5 L12,10.6 L17.6,5 L19,6.4 L13.4,12 L19,17.6 L17.6,19 L12,13.4 L6.4,19 L5,17.6 L10.6,12 L5,6.4 Z"/>
+                        </Button>
+                    </Grid>
+
                     <!-- ===== Big (expanded) with media ===== -->
                     <Grid x:Name="ExpMedia" Margin="18,8,18,12" Opacity="0" IsHitTestVisible="False">
                         <Grid.RowDefinitions>
