@@ -36,6 +36,18 @@ public sealed class AppSettings
     public bool ClickThrough { get; set; } = true;
     /// <summary>Background opacity of the notch, 30–100 (%).</summary>
     public int NotchOpacity { get; set; } = DefaultOpacity;
+
+    /// <summary>When a new track starts, the notch opens for a moment to show it.</summary>
+    public bool PeekOnTrackChange { get; set; } = true;
+    /// <summary>Pomodoro focus minutes: 25 (5 min breaks) or 50 (10 min breaks).</summary>
+    public int PomodoroFocus { get; set; } = 25;
+    [JsonIgnore] public int PomodoroBreak => PomodoroFocus >= 50 ? 10 : 5;
+    /// <summary>Play Windows' notification sound when a timer ends.</summary>
+    public bool TimerSound { get; set; } = true;
+    /// <summary>Battery level on the notch (laptops only).</summary>
+    public bool ShowBattery { get; set; } = true;
+    /// <summary>A red dot while an app uses the microphone, with a mute button.</summary>
+    public bool MicIndicator { get; set; } = true;
     public const int DefaultOpacity = 100;
 
     /// <summary>Raised after any change, so the notch can redraw itself.</summary>

@@ -93,6 +93,20 @@ internal static class Lang
         ["التشغيل مع ويندوز"] = "Start with Windows",
         ["يبدأ تلقائياً عند تشغيل الجهاز"] = "Starts automatically when you sign in",
         ["التغييرات تُحفظ وتظهر مباشرة على النوتش أعلى الشاشة."] = "Changes are saved and show on the notch right away.",
+        ["لمحة عند تغيّر المقطع"] = "Show new tracks",
+        ["يكبر النوتش لحظة ليعرض المقطع الجديد"] = "The notch opens for a moment to show what started playing",
+        ["المؤقت"] = "Timer",
+        ["مدة البومودورو"] = "Pomodoro length",
+        ["تركيز ثم استراحة، 4 جولات ثم استراحة طويلة. اضغط على الساعة في النوتش لتبدأ."] =
+            "Focus, then a break; 4 rounds, then a long break. Click the clock on the notch to start.",
+        ["صوت التنبيه"] = "Alert sound",
+        ["صوت إشعارات ويندوز عند انتهاء الوقت"] = "Windows' notification sound when time is up",
+        ["المؤشرات"] = "Indicators",
+        ["البطارية"] = "Battery",
+        ["نسبة البطارية، وأيقونة على النوتش الصغير عند الشحن أو انخفاضها"] =
+            "Battery level, and an icon on the small notch while charging or when low",
+        ["المايكروفون"] = "Microphone",
+        ["نقطة حمراء عندما يستخدم برنامج المايكروفون، مع زر للكتم"] = "A red dot while an app uses the microphone, with a mute button",
 
         // notch
         ["السابق"] = "Previous",

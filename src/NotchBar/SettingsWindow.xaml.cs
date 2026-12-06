@@ -42,6 +42,11 @@ public partial class SettingsWindow : Window
         OpacityText.Text = ClockFormat.Digits($"{_s.NotchOpacity}%", _s);
         OpacityReset.IsEnabled = _s.NotchOpacity != AppSettings.DefaultOpacity;
         StartupSwitch.IsChecked = _s.RunAtStartup;
+        PeekSwitch.IsChecked = _s.PeekOnTrackChange;
+        Select(PomodoroGroup, _s.PomodoroFocus >= 50 ? "50" : "25");
+        TimerSoundSwitch.IsChecked = _s.TimerSound;
+        BatterySwitch.IsChecked = _s.ShowBattery;
+        MicSwitch.IsChecked = _s.MicIndicator;
         _loading = false;
 
         Wire(LangGroup, v => _s.Language = Enum.Parse<UiLanguage>(v));
@@ -52,6 +57,11 @@ public partial class SettingsWindow : Window
         Wire(HourGroup, v => _s.Use24Hour = v == "24");
         Wire(FullscreenGroup, v => _s.Fullscreen = Enum.Parse<FullscreenMode>(v));
         Wire(DelayGroup, v => _s.HoverDelayMs = int.Parse(v));
+        Wire(PomodoroGroup, v => _s.PomodoroFocus = int.Parse(v));
+        PeekSwitch.Click += (_, _) => { _s.PeekOnTrackChange = PeekSwitch.IsChecked == true; _s.Commit(); };
+        TimerSoundSwitch.Click += (_, _) => { _s.TimerSound = TimerSoundSwitch.IsChecked == true; _s.Commit(); };
+        BatterySwitch.Click += (_, _) => { _s.ShowBattery = BatterySwitch.IsChecked == true; _s.Commit(); };
+        MicSwitch.Click += (_, _) => { _s.MicIndicator = MicSwitch.IsChecked == true; _s.Commit(); };
         TitleSwitch.Click += (_, _) => { _s.ClickTitleOpensTab = TitleSwitch.IsChecked == true; _s.Commit(); };
         AutoPauseSwitch.Click += (_, _) => { _s.AutoPauseOthers = AutoPauseSwitch.IsChecked == true; _s.Commit(); };
         CountSwitch.Click += (_, _) => { _s.ShowSourceCount = CountSwitch.IsChecked == true; _s.Commit(); };
@@ -103,6 +113,12 @@ public partial class SettingsWindow : Window
                 : ClockFormat.Decimal(ms / 1000.0, _s) + Lang.T(" ث", " s");
         }
         OpacityText.Text = ClockFormat.Digits($"{(int)Math.Round(OpacitySlider.Value / 5) * 5}%", _s);
+        foreach (var c in PomodoroGroup.Children)
+        {
+            if (c is not RadioButton rb || rb.Tag is not string tag) continue;
+            int focus = int.Parse(tag);
+            rb.Content = ClockFormat.Digits($"{focus} / {(focus >= 50 ? 10 : 5)}", _s) + Lang.T(" د", " min");
+        }
     }
 
     public void ApplyTitleBar()

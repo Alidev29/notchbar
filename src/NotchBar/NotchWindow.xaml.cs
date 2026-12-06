@@ -39,7 +39,7 @@ public partial class NotchWindow : Window
     const double DeviceRowH = 42;
     const int DeviceMaxRows = 5;
 
-    enum View { Player, Mixer, Devices }
+    enum View { Player, Mixer, Devices, Timer }
 
     readonly AppSettings _s;
     readonly MediaService _media;
@@ -96,6 +96,15 @@ public partial class NotchWindow : Window
             ApplyFullscreen(true);
         };
 
+        _autoHide = new DispatcherTimer();
+        _autoHide.Tick += (_, _) =>
+        {
+            _autoHide.Stop();
+            if (!_autoShown || !_open) return;
+            _autoShown = false;
+            if (!NotchRoot.IsMouseOver) SetOpen(false); // the mouse came in: it closes when it leaves
+        };
+
         _hoverPoll = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(80) };
         _hoverPoll.Tick += (_, _) => PollHover();
 
@@ -104,7 +113,13 @@ public partial class NotchWindow : Window
         _mixerReload = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _mixerReload.Tick += (_, _) => ReloadMixer();
 
-        NotchRoot.MouseEnter += (_, _) => { _closeDelay.Stop(); if (!_open) StartOpen(); };
+        NotchRoot.MouseEnter += (_, _) =>
+        {
+            _closeDelay.Stop();
+            _autoShown = false; // opened by itself, now the user is here: normal hover rules
+            _autoHide.Stop();
+            if (!_open) StartOpen();
+        };
         NotchRoot.MouseLeave += (_, _) => { _openDelay.Stop(); StartClose(); };
         NotchRoot.MouseLeftButtonUp += (_, e) =>
         {
@@ -148,6 +163,27 @@ public partial class NotchWindow : Window
         BtnDevicesBack.Click += (_, _) => ShowDevices(null);
 
         _media.Changed += OnMediaChanged;
+
+        _timer.Alert += OnTimerAlert;
+        BuildStatus();
+        ETime.MouseLeftButtonUp += (_, e) => { e.Handled = true; ShowTimer(true); };
+        BigTime.MouseLeftButtonUp += (_, e) => { e.Handled = true; ShowTimer(true); };
+        BtnTimerClock.Click += (_, _) => ShowTimer(true);
+        BtnTimerBack.Click += (_, _) => ShowTimer(false);
+        BtnTimerPause.Click += (_, _) =>
+        {
+            if (_timer.Paused) _timer.Resume(); else _timer.Pause();
+            UpdateTimerDisplay();
+        };
+        BtnTimerPlus.Click += (_, _) => { _timer.AddMinute(); UpdateTimerDisplay(); };
+        BtnTimerSkip.Click += (_, _) => { _timer.Skip(); UpdateTimerDisplay(); };
+        BtnTimerStop.Click += (_, _) => { _timer.Stop(); _timerDoneNote = null; UpdateTimerDisplay(); ApplyLayout(true); };
+        BtnPomodoro.Click += (_, _) =>
+        {
+            _timer.StartPomodoro(_s.PomodoroFocus, _s.PomodoroBreak);
+            _timerDoneNote = null;
+            UpdateTimerDisplay();
+        };
 
         Loaded += (_, _) =>
         {
@@ -249,6 +285,11 @@ public partial class NotchWindow : Window
         CThumb.CornerRadius = new CornerRadius(m.ThumbSize >= 18 ? 5 : 4);
         EDate.Visibility = BigDate.Visibility = _s.ShowDate ? Visibility.Visible : Visibility.Collapsed;
         ETitle.Cursor = _s.ClickTitleOpensTab ? Cursors.Hand : null;
+        RebuildTimerChoices();
+        ReadBattery();
+        ReadMic();
+        UpdateStatus(force: true);
+        UpdateTimerDisplay();
         ETitle.ToolTip = _s.ClickTitleOpensTab ? Lang.T("اضغط للانتقال إلى التبويب", "Click to go to the tab") : null;
         _lastMinute = -1;
         UpdateClock();
@@ -347,10 +388,16 @@ public partial class NotchWindow : Window
     {
         if (_open == open) return;
         _open = open;
+        if (!open)
+        {
+            _autoShown = false;
+            _autoHide.Stop();
+        }
         if (!open && _view != View.Player)
         {
+            bool hadMixer = _view is View.Mixer or View.Devices;
             _view = View.Player;
-            StopMixer();
+            if (hadMixer) StopMixer();
         }
         ApplyLayout(true);
         UpdateProgress();
@@ -362,6 +409,45 @@ public partial class NotchWindow : Window
         UpdateMediaContent();
         ApplyLayout(true);
         ApplyFullscreen(true);
+        WatchTrackChange();
+    }
+
+    /// <summary>A new track started: open for a moment to show it (if enabled).</summary>
+    void WatchTrackChange()
+    {
+        var c = _media.Current;
+        string? sig = c == null || c.Title.Length == 0 ? null : c.Key + "\n" + c.Title;
+        if (sig != null && sig != _trackSig)
+        {
+            bool atStartup = _trackSig == null && (DateTime.Now - _startedAt).TotalSeconds < 6;
+            _trackSig = sig;
+            if (!atStartup)
+            {
+                _pendingPeekSig = sig;
+                _pendingPeekAt = DateTime.Now;
+            }
+        }
+        // Titles often arrive a moment before playback starts: wait for "playing".
+        if (sig != null && sig == _pendingPeekSig && c!.IsPlaying)
+        {
+            _pendingPeekSig = null;
+            if (_s.PeekOnTrackChange && (DateTime.Now - _pendingPeekAt).TotalSeconds < 5)
+                AutoShow(View.Player, 2600);
+        }
+    }
+
+    /// <summary>Open by itself for a moment, then close unless the mouse came in.</summary>
+    void AutoShow(View view, int ms)
+    {
+        if (_open || !IsVisible || _tucked) return;
+        if (_fullscreen && _s.Fullscreen != FullscreenMode.Visible) return; // never over a game or a film
+        _view = view;
+        if (view == View.Timer) UpdateTimerPage();
+        _autoShown = true;
+        SetOpen(true);
+        _autoHide.Stop();
+        _autoHide.Interval = TimeSpan.FromMilliseconds(ms);
+        _autoHide.Start();
     }
 
     void OnWheel(object sender, MouseWheelEventArgs e)
@@ -391,10 +477,17 @@ public partial class NotchWindow : Window
         bool media = _media.HasMedia;
         bool mixer = _open && _view == View.Mixer;
         bool devices = _open && _view == View.Devices;
+        bool timer = _open && _view == View.Timer;
 
         double w, h, r;
         double openW = m.OpenW + (_media.Sources.Count >= 2 ? MultiSourceExtra : 0);
-        if (devices)
+        if (timer)
+        {
+            w = m.OpenW + MultiSourceExtra;
+            h = Math.Max(m.OpenH, 172);
+            r = m.OpenRadius;
+        }
+        else if (devices)
         {
             int rows = Math.Clamp(DeviceRows.Children.Count, 1, DeviceMaxRows);
             w = m.OpenW + MultiSourceExtra;
@@ -415,13 +508,13 @@ public partial class NotchWindow : Window
         }
         else if (_open)
         {
-            w = media ? openW : m.ClockW;
-            h = media ? m.OpenH : m.ClockH;
+            w = media ? openW : m.ClockW + (_clockStatusCount >= 3 ? 70 : _clockStatusCount == 2 ? 20 : 0);
+            h = media ? m.OpenH : m.ClockH + (_clockStatusCount > 0 ? 24 : 0);
             r = m.OpenRadius;
         }
         else
         {
-            w = (media ? m.WMedia : m.W) + (BadgeShown ? BadgeExtra : 0);
+            w = (media ? m.WMedia : m.W) + (BadgeShown ? BadgeExtra : 0) + _collapsedExtra;
             h = m.H;
             r = m.Radius;
         }
@@ -456,10 +549,12 @@ public partial class NotchWindow : Window
         int fade = animate ? 160 : 0;
         int inDelay = _open ? 140 : 0;
         Fade(Collapsed, _open ? 0 : 1, fade, _open ? 0 : 120);
-        bool player = _open && !mixer && !devices;
+        bool player = _open && !mixer && !devices && !timer;
         Fade(ExpMedia, player && media ? 1 : 0, fade, inDelay);
         Fade(ExpClock, player && !media ? 1 : 0, fade, inDelay);
         Fade(BtnSoundsClock, player && !media ? 1 : 0, fade, inDelay);
+        Fade(BtnTimerClock, player && !media ? 1 : 0, fade, inDelay);
+        Fade(ExpTimer, timer ? 1 : 0, fade, inDelay);
         Fade(ExpMixer, mixer ? 1 : 0, fade, inDelay);
         Fade(ExpDevices, devices ? 1 : 0, fade, inDelay);
 
@@ -505,9 +600,15 @@ public partial class NotchWindow : Window
 
         if (_open && _media.HasMedia && _media.IsPlaying) UpdateProgress();
 
+        _tickCount++;
+        _timer.Tick();
+        if (_timer.Active || _timerWasActive) UpdateTimerDisplay();
+        if (_tickCount % 20 == 1) ReadBattery();
+        if (_tickCount % 2 == 0) ReadMic();
+
         // Safety net: if the pointer left before the window noticed it (possible right after
         // switching out of click-through), close anyway.
-        if (_open && !NotchRoot.IsMouseOver && !_closeDelay.IsEnabled) StartClose();
+        if (_open && !_autoShown && !NotchRoot.IsMouseOver && !_closeDelay.IsEnabled) StartClose();
     }
 
     void UpdateClock()
@@ -516,7 +617,8 @@ public partial class NotchWindow : Window
         _lastMinute = now.Minute;
         string t = ClockFormat.Time(now, _s);
         string d = ClockFormat.Date(now, _s);
-        CTime.Text = ETime.Text = BigTime.Text = t;
+        ETime.Text = BigTime.Text = t;
+        if (!_timer.Active) CTime.Text = t; // a running timer shows its countdown instead
         EDate.Text = BigDate.Text = d;
     }
 
@@ -1016,6 +1118,398 @@ public partial class NotchWindow : Window
             if (w <= 0) continue;
             float p = row.App.Muted ? 0 : row.App.Peak;
             row.Level.Width = Math.Min(w, w * Math.Min(1, p * 1.15) * (row.Slider.Value / 100.0));
+        }
+    }
+
+    // ------------------------------------------------------------------ timer and Pomodoro
+
+    readonly FocusTimer _timer = new();
+    readonly DispatcherTimer _autoHide;    // closes the notch after it opened by itself
+    bool _autoShown;
+    readonly DateTime _startedAt = DateTime.Now;
+    string? _trackSig, _pendingPeekSig;
+    DateTime _pendingPeekAt;
+    int _tickCount;
+    bool _timerWasActive;
+    string? _timerDoneNote;
+    DateTime _timerDoneAt;
+
+    static readonly Brush BreakBrush = Frozen(Color.FromRgb(0x34, 0xD3, 0x99));
+    static readonly Brush AlertBrush = Frozen(Color.FromRgb(0xFB, 0x71, 0x85));
+    static readonly Brush AlertBg = Frozen(Color.FromArgb(0x33, 0xF4, 0x3F, 0x5E));
+    static readonly Brush TomatoBrush = Frozen(Color.FromRgb(0xF8, 0x71, 0x71));
+
+    const string StopwatchGlyph = "M12,4 A9,9 0 1 0 12,22 A9,9 0 1 0 12,4 Z M12,6.2 A6.8,6.8 0 1 1 12,19.8 A6.8,6.8 0 1 1 12,6.2 Z M11,8.5 H13 V13.5 H11 Z M9,1 H15 V3 H9 Z";
+    const string TomatoGlyph = "M12,7 A8,7.5 0 1 0 12.01,7 Z M11,2 H13 V6.5 H11 Z M12.5,5 C14,3 16.5,3 18,4 C16.5,6 14,6.2 12.5,5 Z";
+    const string PlayGlyph = "M8,5 V19 L19,12 Z";
+    const string PauseGlyph = "M7,5 H11 V19 H7 Z M13,5 H17 V19 H13 Z";
+
+    static Brush Frozen(Color c)
+    {
+        var b = new SolidColorBrush(c);
+        b.Freeze();
+        return b;
+    }
+
+    static readonly int[] TimerMinutes = { 5, 10, 15, 30, 60 }; // 25 is the Pomodoro below
+
+    string Min(int minutes) => ClockFormat.Digits(minutes.ToString(), _s) + Lang.T(" د", " min");
+
+    /// <summary>The length buttons and the Pomodoro row (language, digits and Pomodoro length can change).</summary>
+    void RebuildTimerChoices()
+    {
+        TimerChips.Children.Clear();
+        foreach (int minutes in TimerMinutes)
+        {
+            var b = new Button
+            {
+                Style = (Style)FindResource("Pill"), Margin = new Thickness(3, 0, 3, 0),
+                Content = new TextBlock { Text = Min(minutes), Margin = new Thickness(6, 0, 0, 0) },
+            };
+            int m = minutes;
+            b.Click += (_, _) =>
+            {
+                _timer.StartSimple(m);
+                _timerDoneNote = null;
+                UpdateTimerDisplay();
+            };
+            TimerChips.Children.Add(b);
+        }
+
+        var g = new Grid { FlowDirection = Lang.Dir };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
+        var tile = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(7), HorizontalAlignment = HorizontalAlignment.Left };
+        tile.SetResourceReference(Border.BackgroundProperty, "NotchTrack");
+        tile.Child = new Path { Width = 14, Height = 14, Stretch = Stretch.Uniform, Data = Geometry.Parse(TomatoGlyph), Fill = TomatoBrush };
+        g.Children.Add(tile);
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var title = new TextBlock { Text = Lang.T("بومودورو", "Pomodoro"), FontSize = 12.5, FontWeight = FontWeights.SemiBold };
+        title.SetResourceReference(TextBlock.ForegroundProperty, "NotchFg");
+        int f = _s.PomodoroFocus, br = _s.PomodoroBreak;
+        var sub = new TextBlock
+        {
+            FontSize = 10.5, Margin = new Thickness(0, 1, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis,
+            Text = ClockFormat.Digits(Lang.T($"{f} د تركيز · {br} د استراحة · {FocusTimer.Rounds} جولات",
+                                             $"{f} min focus · {br} min break · {FocusTimer.Rounds} rounds"), _s),
+        };
+        sub.SetResourceReference(TextBlock.ForegroundProperty, "NotchSub");
+        text.Children.Add(title);
+        text.Children.Add(sub);
+        Grid.SetColumn(text, 1);
+        g.Children.Add(text);
+        var go = new Path { Width = 11, Height = 11, Stretch = Stretch.Uniform, Data = Geometry.Parse(PlayGlyph), HorizontalAlignment = HorizontalAlignment.Right };
+        go.SetResourceReference(Shape.FillProperty, "Accent");
+        Grid.SetColumn(go, 2);
+        g.Children.Add(go);
+        BtnPomodoro.Content = g;
+
+        BtnTimerClockIcon.Data = Geometry.Parse(StopwatchGlyph);
+        BtnTimerClock.ToolTip = Lang.T("مؤقت", "Timer");
+        BtnTimerStop.ToolTip = Lang.T("إيقاف", "Stop");
+        BtnTimerSkip.ToolTip = Lang.T("تخطّي هذه المرحلة", "Skip this phase");
+        TimerPlusText.Text = "+" + Min(1);
+        TimerPhase.FlowDirection = TimerDoneText.FlowDirection = TimerTitle.FlowDirection = Lang.Dir;
+        TimerTitle.HorizontalAlignment = Lang.En ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+    }
+
+    void ShowTimer(bool show)
+    {
+        if (show)
+        {
+            if (_view is View.Mixer or View.Devices) StopMixer();
+            _view = View.Timer;
+            UpdateTimerPage();
+        }
+        else _view = View.Player;
+        ApplyLayout(true);
+    }
+
+    void OnTimerAlert(TimerEvent ev)
+    {
+        if (ev is TimerEvent.Finished or TimerEvent.SessionDone)
+        {
+            _timerDoneAt = DateTime.Now;
+            _timerDoneNote = ev == TimerEvent.Finished
+                ? ClockFormat.Digits(Lang.T($"✓ انتهى مؤقت {_timer.LastMinutes} د", $"✓ {_timer.LastMinutes} min timer is done"), _s)
+                : Lang.T("✓ انتهت جلسة البومودورو", "✓ Pomodoro session complete");
+        }
+        if (_s.TimerSound) Native.Chime();
+        UpdateTimerDisplay();
+        AutoShow(View.Timer, ev is TimerEvent.Finished or TimerEvent.SessionDone ? 8000 : 5000);
+    }
+
+    static TimeSpan RoundUp(TimeSpan t) => TimeSpan.FromSeconds(Math.Ceiling(t.TotalSeconds - 0.05));
+
+    Brush? TimerBrush() =>
+        _timer.Paused ? null : _timer.IsBreak ? BreakBrush : (Brush)FindResource("Accent");
+
+    /// <summary>Countdown on the small notch, the status pills and the timer page.</summary>
+    void UpdateTimerDisplay()
+    {
+        bool active = _timer.Active;
+        if (active)
+        {
+            CTime.Text = ClockFormat.Duration(RoundUp(_timer.Left), _s);
+            if (TimerBrush() is Brush b) CTime.Foreground = b;
+            else CTime.SetResourceReference(ForegroundProperty, "NotchSub");
+        }
+        else if (_timerWasActive)
+        {
+            CTime.SetResourceReference(ForegroundProperty, "NotchFg");
+            _lastMinute = -1;
+            UpdateClock();
+        }
+        bool changed = active != _timerWasActive;
+        _timerWasActive = active;
+
+        UpdateStatus(force: changed); // re-lays out the notch when something appeared or went
+        if (_view == View.Timer) UpdateTimerPage();
+    }
+
+    void UpdateTimerPage()
+    {
+        bool active = _timer.Active;
+        TimerIdle.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
+        TimerRun.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        TimerTitle.Text = _timer.Kind == TimerKind.Pomodoro ? Lang.T("بومودورو", "Pomodoro") : Lang.T("مؤقت", "Timer");
+
+        bool done = !active && _timerDoneNote != null && (DateTime.Now - _timerDoneAt).TotalMinutes < 10;
+        TimerDone.Visibility = done ? Visibility.Visible : Visibility.Collapsed;
+        TimerDoneText.Text = _timerDoneNote ?? "";
+        if (!active) return;
+
+        TimerLeft.Text = ClockFormat.Duration(RoundUp(_timer.Left), _s);
+        var brush = TimerBrush();
+        if (brush != null) { TimerLeft.Foreground = brush; TimerBarFill.Background = brush; }
+        else
+        {
+            TimerLeft.SetResourceReference(ForegroundProperty, "NotchSub");
+            TimerBarFill.SetResourceReference(Border.BackgroundProperty, "NotchSub");
+        }
+        double barW = TimerBar.ActualWidth > 0 ? TimerBar.ActualWidth : M.OpenW + MultiSourceExtra - 32 - 80;
+        TimerBarFill.Width = barW * _timer.Progress;
+
+        string phase = _timer.Kind == TimerKind.Simple
+            ? Lang.T($"مؤقت {_timer.LastMinutes} د", $"{_timer.LastMinutes} min timer")
+            : _timer.Phase switch
+            {
+                PomodoroPhase.Focus => Lang.T($"تركيز · الجولة {_timer.Round} من {FocusTimer.Rounds}", $"Focus · round {_timer.Round} of {FocusTimer.Rounds}"),
+                PomodoroPhase.Break => Lang.T("استراحة قصيرة", "Short break"),
+                _ => Lang.T("استراحة طويلة", "Long break"),
+            };
+        if (_timer.Paused) phase += Lang.T(" · متوقف", " · paused");
+        TimerPhase.Text = ClockFormat.Digits(phase, _s);
+
+        TimerPauseIcon.Data = Geometry.Parse(_timer.Paused ? PlayGlyph : PauseGlyph);
+        BtnTimerPause.ToolTip = _timer.Paused ? Lang.T("متابعة", "Resume") : Lang.T("إيقاف مؤقت", "Pause");
+        BtnTimerPlus.Visibility = _timer.Kind == TimerKind.Simple ? Visibility.Visible : Visibility.Collapsed;
+        BtnTimerSkip.Visibility = _timer.Kind == TimerKind.Pomodoro ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // ------------------------------------------------------------------ battery and microphone
+
+    sealed class StatusPills
+    {
+        public required Button Timer;
+        public required TextBlock TimerText;
+        public required Border Battery;
+        public required Border BattFill;
+        public required Path BattBolt;
+        public required TextBlock BattText;
+        public required Button Mic;
+        public required Path MicIcon;
+        public required TextBlock MicText;
+    }
+
+    const string MicGlyph = "M12,2 A3,3 0 0 0 9,5 V11 A3,3 0 0 0 15,11 V5 A3,3 0 0 0 12,2 Z M5,10 H7 A5,5 0 0 0 17,10 H19 A7,7 0 0 1 13,16.9 V20 H16 V22 H8 V20 H11 V16.9 A7,7 0 0 1 5,10 Z";
+    const string MicOffGlyph = "F1 M12,2 A3,3 0 0 0 9,5 V11 A3,3 0 0 0 15,11 V5 A3,3 0 0 0 12,2 Z M5,10 H7 A5,5 0 0 0 17,10 H19 A7,7 0 0 1 13,16.9 V20 H16 V22 H8 V20 H11 V16.9 A7,7 0 0 1 5,10 Z M3.4,2 L22,20.6 L20.6,22 L2,3.4 Z";
+    const string BoltGlyph = "M13,2 L4,14 H11 L10,22 L20,9 H13 Z";
+
+    Power.Battery _battery;
+    List<string> _micApps = new();
+    bool _micMuted;
+    StatusPills _ePills = null!, _clockPills = null!;
+    Ellipse _cMic = null!;
+    FrameworkElement _cBatt = null!;
+    Border _cBattFill = null!;
+    double _collapsedExtra;
+    int _clockStatusCount;
+
+    void BuildStatus()
+    {
+        _ePills = MakePills(EStatus);
+        _clockPills = MakePills(ClockStatus);
+
+        _cMic = new Ellipse { Width = 7, Height = 7, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Fill = AlertBrush, Visibility = Visibility.Collapsed };
+        var (batt, fill, _) = MakeBattery(14, 8);
+        batt.Margin = new Thickness(6, 0, 0, 0);
+        batt.Visibility = Visibility.Collapsed;
+        _cBatt = batt;
+        _cBattFill = fill;
+        CStatus.Children.Add(_cMic);
+        CStatus.Children.Add(_cBatt);
+    }
+
+    StatusPills MakePills(Panel host)
+    {
+        var pill = (Style)FindResource("StatusPill");
+
+        var tIcon = new Path { Width = 11, Height = 11, Stretch = Stretch.Uniform, Data = Geometry.Parse(StopwatchGlyph), VerticalAlignment = VerticalAlignment.Center };
+        tIcon.SetBinding(Shape.FillProperty, new System.Windows.Data.Binding("Foreground") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(Button), 1) });
+        var tText = new TextBlock { Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+        var tPanel = new StackPanel { Orientation = Orientation.Horizontal };
+        tPanel.Children.Add(tIcon);
+        tPanel.Children.Add(tText);
+        var timer = new Button { Style = pill, Content = tPanel };
+        timer.Click += (_, _) => ShowTimer(true);
+
+        var (glyph, fill, bolt) = MakeBattery(16, 9);
+        var bText = new TextBlock { Margin = new Thickness(4, 0, 0, 0), FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+        bText.SetResourceReference(TextBlock.ForegroundProperty, "NotchSub");
+        var bPanel = new StackPanel { Orientation = Orientation.Horizontal };
+        bPanel.Children.Add(glyph);
+        bPanel.Children.Add(bolt);
+        bPanel.Children.Add(bText);
+        var battery = new Border { CornerRadius = new CornerRadius(10), Height = 20, Padding = new Thickness(6, 0, 6, 0), Margin = new Thickness(0, 0, 5, 0), Child = bPanel, Visibility = Visibility.Collapsed };
+        battery.SetResourceReference(Border.BackgroundProperty, "NotchTrack");
+
+        var mIcon = new Path { Width = 11, Height = 11, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center };
+        var mText = new TextBlock { Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, MaxWidth = 90, TextTrimming = TextTrimming.CharacterEllipsis };
+        var mPanel = new StackPanel { Orientation = Orientation.Horizontal };
+        mPanel.Children.Add(mIcon);
+        mPanel.Children.Add(mText);
+        var mic = new Button { Style = pill, Content = mPanel, Visibility = Visibility.Collapsed };
+        mic.Click += (_, _) => ToggleMic();
+
+        host.Children.Add(timer);
+        host.Children.Add(battery);
+        host.Children.Add(mic);
+        return new StatusPills
+        {
+            Timer = timer, TimerText = tText, Battery = battery, BattFill = fill, BattBolt = bolt, BattText = bText,
+            Mic = mic, MicIcon = mIcon, MicText = mText,
+        };
+    }
+
+    /// <summary>A small battery drawing whose fill follows the charge.</summary>
+    static (FrameworkElement Root, Border Fill, Path Bolt) MakeBattery(double w, double h)
+    {
+        var g = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var body = new Border { Width = w, Height = h, CornerRadius = new CornerRadius(2), BorderThickness = new Thickness(1) };
+        body.SetResourceReference(Border.BorderBrushProperty, "NotchSub");
+        var fill = new Border { Margin = new Thickness(1), CornerRadius = new CornerRadius(1), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
+        body.Child = fill;
+        var nub = new Border { Width = 1.5, Height = h * 0.45, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0.5, 0, 0, 0) };
+        nub.SetResourceReference(Border.BackgroundProperty, "NotchSub");
+        g.Children.Add(body);
+        g.Children.Add(nub);
+        var bolt = new Path { Width = 8, Height = 9, Stretch = Stretch.Uniform, Data = Geometry.Parse(BoltGlyph), Fill = BreakBrush, Margin = new Thickness(3, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+        return (g, fill, bolt);
+    }
+
+    void PaintBattery(Border fill, double innerW)
+    {
+        var b = _battery;
+        fill.Width = Math.Max(1, innerW * b.Percent / 100.0);
+        if (b.Charging) fill.Background = BreakBrush;
+        else if (b.Percent <= 20) fill.Background = AlertBrush;
+        else fill.SetResourceReference(Border.BackgroundProperty, "NotchFg");
+    }
+
+    void ReadBattery()
+    {
+        var b = _s.ShowBattery ? Power.Read() : default;
+        if (b == _battery) return;
+        _battery = b;
+        UpdateStatus(force: false);
+    }
+
+    void ReadMic()
+    {
+        var apps = _s.MicIndicator ? Mic.AppsUsing() : new List<string>();
+        apps.RemoveAll(a => a.Equals("NotchBar", StringComparison.OrdinalIgnoreCase));
+        bool muted = apps.Count > 0 && (Mic.IsMuted() ?? false);
+        if (muted == _micMuted && apps.SequenceEqual(_micApps)) return;
+        _micApps = apps;
+        _micMuted = muted;
+        UpdateStatus(force: false);
+    }
+
+    void ToggleMic()
+    {
+        Mic.SetMuted(!_micMuted);
+        _micMuted = Mic.IsMuted() ?? false;
+        UpdateStatus(force: false);
+    }
+
+    /// <summary>Show or hide the timer / battery / microphone signs everywhere.</summary>
+    void UpdateStatus(bool force)
+    {
+        bool batt = _s.ShowBattery && _battery.Present;
+        bool mic = _s.MicIndicator && _micApps.Count > 0;
+        bool timer = _timer.Active;
+        string left = timer ? ClockFormat.Duration(RoundUp(_timer.Left), _s) : "";
+
+        foreach (var p in new[] { _ePills, _clockPills })
+        {
+            // timer: always in the player's header (the way in); in the clock view only while running
+            bool showTimer = timer || p == _ePills;
+            p.Timer.Visibility = showTimer ? Visibility.Visible : Visibility.Collapsed;
+            p.TimerText.Visibility = timer ? Visibility.Visible : Visibility.Collapsed;
+            p.TimerText.Text = left;
+            var tb = timer ? TimerBrush() : null;
+            if (tb != null) p.Timer.Foreground = tb; else p.Timer.SetResourceReference(ForegroundProperty, "NotchSub");
+            p.Timer.ToolTip = timer ? null : Lang.T("مؤقت", "Timer");
+
+            p.Battery.Visibility = batt ? Visibility.Visible : Visibility.Collapsed;
+            if (batt)
+            {
+                PaintBattery(p.BattFill, 16 - 4);
+                p.BattBolt.Visibility = _battery.Charging ? Visibility.Visible : Visibility.Collapsed;
+                p.BattText.Text = ClockFormat.Digits($"{_battery.Percent}%", _s);
+                p.Battery.ToolTip = _battery.Charging ? Lang.T("يشحن", "Charging") : Lang.T("البطارية", "Battery");
+            }
+
+            p.Mic.Visibility = mic ? Visibility.Visible : Visibility.Collapsed;
+            if (mic)
+            {
+                string who = string.Join(", ", _micApps);
+                p.MicIcon.Data = Geometry.Parse(_micMuted ? MicOffGlyph : MicGlyph);
+                p.MicText.Text = _micMuted ? Lang.T("مكتوم", "Muted") : _micApps[0];
+                if (_micMuted)
+                {
+                    p.Mic.SetResourceReference(BackgroundProperty, "NotchTrack");
+                    p.Mic.SetResourceReference(ForegroundProperty, "NotchSub");
+                    p.MicIcon.SetResourceReference(Shape.FillProperty, "NotchSub");
+                }
+                else
+                {
+                    p.Mic.Background = AlertBg;
+                    p.Mic.Foreground = AlertBrush;
+                    p.MicIcon.Fill = AlertBrush;
+                }
+                p.Mic.ToolTip = _micMuted
+                    ? Lang.T($"المايكروفون مكتوم ({who}) — اضغط لإلغاء الكتم", $"Microphone muted ({who}) — click to unmute")
+                    : Lang.T($"المايكروفون يعمل: {who} — اضغط للكتم", $"Microphone in use: {who} — click to mute");
+            }
+        }
+
+        // small notch: mic dot always while in use; battery only when low or charging
+        _cMic.Visibility = mic ? Visibility.Visible : Visibility.Collapsed;
+        _cMic.Fill = _micMuted ? (Brush)FindResource("NotchSub") : AlertBrush;
+        bool cBatt = batt && (_battery.Percent <= 20 && !_battery.Charging || _battery.Charging && _battery.Percent < 100);
+        _cBatt.Visibility = cBatt ? Visibility.Visible : Visibility.Collapsed;
+        if (cBatt) PaintBattery(_cBattFill, 14 - 4);
+
+        double extra = (mic ? 13 : 0) + (cBatt ? 22 : 0);
+        int clockCount = (timer ? 1 : 0) + (batt ? 1 : 0) + (mic ? 1 : 0);
+        if (force || extra != _collapsedExtra || clockCount != _clockStatusCount)
+        {
+            _collapsedExtra = extra;
+            _clockStatusCount = clockCount;
+            if (IsLoaded) ApplyLayout(true);
         }
     }
 

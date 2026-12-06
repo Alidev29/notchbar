@@ -7,6 +7,10 @@ namespace NotchBar.Services;
 /// <summary>The few Win32 calls the app needs.</summary>
 internal static class Native
 {
+    /// <summary>Windows' notification sound (follows the user's sound scheme and volume).</summary>
+    public static void Chime() => MessageBeep(0x40 /* MB_ICONASTERISK */);
+    [DllImport("user32.dll")] static extern bool MessageBeep(uint type);
+
     public const int GWL_EXSTYLE = -20;
     public const int GWL_STYLE = -16;
     public const int WS_EX_TOOLWINDOW = 0x00000080;

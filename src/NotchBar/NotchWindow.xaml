@@ -183,6 +183,30 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- Small status pill: timer, battery, microphone -->
+        <Style x:Key="StatusPill" TargetType="Button">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{DynamicResource NotchSub}"/>
+            <Setter Property="Background" Value="{DynamicResource NotchTrack}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Margin" Value="0,0,5,0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" CornerRadius="10" Height="20" MinWidth="20" Padding="6,0"
+                                Background="{TemplateBinding Background}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Opacity" Value="0.8"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid>
@@ -218,7 +242,10 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
+                        <!-- microphone in use / battery low or charging -->
+                        <StackPanel x:Name="CStatus" Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center"/>
                         <Border x:Name="CBadge" Grid.Column="3" MinWidth="16" Height="16" CornerRadius="8" Padding="4,0"
                                 Margin="6,0,0,0" VerticalAlignment="Center" Background="{DynamicResource Accent}" Visibility="Collapsed">
                             <TextBlock x:Name="CBadgeText" FontSize="10" FontWeight="Bold" Foreground="#0B1220"
@@ -254,9 +281,10 @@
 
                         <DockPanel Grid.Row="0" LastChildFill="False">
                             <TextBlock x:Name="ETime" DockPanel.Dock="Left" FontSize="13" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource NotchFg}"/>
+                                       Foreground="{DynamicResource NotchFg}" VerticalAlignment="Center" Cursor="Hand"/>
+                            <StackPanel x:Name="EStatus" DockPanel.Dock="Left" Orientation="Horizontal" Margin="8,0,0,0" VerticalAlignment="Center"/>
                             <TextBlock x:Name="EDate" DockPanel.Dock="Right" FontSize="12" FlowDirection="RightToLeft"
-                                       Foreground="{DynamicResource NotchSub}"/>
+                                       Foreground="{DynamicResource NotchSub}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                         </DockPanel>
 
                         <Grid Grid.Row="1" VerticalAlignment="Center">
@@ -333,12 +361,75 @@
                         <Path Width="12" Height="12" Stretch="Uniform" Fill="{DynamicResource NotchSub}"
                               Data="M4,9 V15 H8 L13,19 V5 L8,9 Z M16.5,12 A4.5,4.5 0 0 0 14,8 V16 A4.5,4.5 0 0 0 16.5,12 Z"/>
                     </Button>
+                    <Button x:Name="BtnTimerClock" Style="{StaticResource IconButton}" Width="26" Height="26"
+                            HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,6,0,0" ToolTip="مؤقت"
+                            Opacity="0" IsHitTestVisible="False" Panel.ZIndex="1">
+                        <Path x:Name="BtnTimerClockIcon" Width="12" Height="12" Stretch="Uniform" Fill="{DynamicResource NotchSub}"/>
+                    </Button>
                     <StackPanel x:Name="ExpClock" VerticalAlignment="Center" Opacity="0" IsHitTestVisible="False">
                         <TextBlock x:Name="BigTime" FontSize="28" FontWeight="SemiBold" HorizontalAlignment="Center"
-                                   Foreground="{DynamicResource NotchFg}"/>
+                                   Foreground="{DynamicResource NotchFg}" Cursor="Hand"/>
                         <TextBlock x:Name="BigDate" FontSize="12" HorizontalAlignment="Center" FlowDirection="RightToLeft"
                                    Foreground="{DynamicResource NotchSub}"/>
+                        <StackPanel x:Name="ClockStatus" Orientation="Horizontal" HorizontalAlignment="Center" Margin="5,6,0,0"/>
                     </StackPanel>
+
+                    <!-- ===== Timer and Pomodoro ===== -->
+                    <Grid x:Name="ExpTimer" Margin="16,8,16,12" Opacity="0" IsHitTestVisible="False">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <DockPanel Margin="0,0,0,4">
+                            <Button x:Name="BtnTimerBack" DockPanel.Dock="Left" Style="{StaticResource IconButton}" Width="26" Height="26" ToolTip="رجوع">
+                                <Path Style="{StaticResource Icon}" Width="12" Height="12" Data="M15.4,7.4 L14,6 L8,12 L14,18 L15.4,16.6 L10.8,12 Z"/>
+                            </Button>
+                            <TextBlock x:Name="TimerTitle" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource NotchFg}"
+                                       VerticalAlignment="Center" HorizontalAlignment="Right" FlowDirection="RightToLeft" Margin="8,0,4,0"/>
+                        </DockPanel>
+
+                        <!-- not running: pick a length, or Pomodoro -->
+                        <StackPanel x:Name="TimerIdle" Grid.Row="1" VerticalAlignment="Center">
+                            <Border x:Name="TimerDone" CornerRadius="8" Padding="10,5" Margin="0,0,0,8" Visibility="Collapsed"
+                                    Background="{DynamicResource NotchTrack}">
+                                <TextBlock x:Name="TimerDoneText" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"
+                                           HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </Border>
+                            <StackPanel x:Name="TimerChips" Orientation="Horizontal" HorizontalAlignment="Center"/>
+                            <Button x:Name="BtnPomodoro" Style="{StaticResource ListItem}" Margin="0,8,0,0"/>
+                        </StackPanel>
+
+                        <!-- running -->
+                        <Grid x:Name="TimerRun" Grid.Row="1" VerticalAlignment="Center" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock x:Name="TimerPhase" FontSize="12" Foreground="{DynamicResource NotchSub}" HorizontalAlignment="Center"/>
+                            <TextBlock x:Name="TimerLeft" Grid.Row="1" FontSize="30" FontWeight="SemiBold" HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource Accent}"/>
+                            <Grid x:Name="TimerBar" Grid.Row="2" Height="4" Margin="40,4,40,8">
+                                <Border CornerRadius="2" Background="{DynamicResource NotchTrack}"/>
+                                <Border x:Name="TimerBarFill" CornerRadius="2" HorizontalAlignment="Left" Width="0" Background="{DynamicResource Accent}"/>
+                            </Grid>
+                            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center">
+                                <Button x:Name="BtnTimerPause" Style="{StaticResource IconButton}">
+                                    <Path x:Name="TimerPauseIcon" Style="{StaticResource Icon}" Width="14" Height="14"/>
+                                </Button>
+                                <Button x:Name="BtnTimerPlus" Style="{StaticResource Pill}" Margin="6,0" Padding="0">
+                                    <TextBlock x:Name="TimerPlusText" Margin="6,0,0,0"/>
+                                </Button>
+                                <Button x:Name="BtnTimerSkip" Style="{StaticResource IconButton}">
+                                    <Path Style="{StaticResource Icon}" Width="14" Height="14" Data="M16,6 H18 V18 H16 Z M6,18 L14.5,12 L6,6 Z"/>
+                                </Button>
+                                <Button x:Name="BtnTimerStop" Style="{StaticResource IconButton}">
+                                    <Path Style="{StaticResource Icon}" Width="12" Height="12" Data="M6,6 H18 V18 H6 Z"/>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
 
                     <!-- ===== Output device for one program ===== -->
                     <Grid x:Name="ExpDevices" Margin="16,8,16,12" Opacity="0" IsHitTestVisible="False">

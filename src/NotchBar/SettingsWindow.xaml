@@ -392,6 +392,65 @@
                 </DockPanel>
             </Border>
 
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <CheckBox x:Name="PeekSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}"/>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Style="{StaticResource Label}" Text="لمحة عند تغيّر المقطع"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="يكبر النوتش لحظة ليعرض المقطع الجديد"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <TextBlock Style="{StaticResource Section}" Text="المؤقت"/>
+
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <Border DockPanel.Dock="Right" Style="{StaticResource SegHost}">
+                        <StackPanel x:Name="PomodoroGroup" Orientation="Horizontal">
+                            <!-- labels are written in code: digits -->
+                            <RadioButton Style="{StaticResource Seg}" GroupName="Pom" Tag="25" FlowDirection="LeftToRight"/>
+                            <RadioButton Style="{StaticResource Seg}" GroupName="Pom" Tag="50" FlowDirection="LeftToRight"/>
+                        </StackPanel>
+                    </Border>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Style="{StaticResource Label}" Text="مدة البومودورو"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="تركيز ثم استراحة، 4 جولات ثم استراحة طويلة. اضغط على الساعة في النوتش لتبدأ."/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <CheckBox x:Name="TimerSoundSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}"/>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Style="{StaticResource Label}" Text="صوت التنبيه"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="صوت إشعارات ويندوز عند انتهاء الوقت"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <TextBlock Style="{StaticResource Section}" Text="المؤشرات"/>
+
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <CheckBox x:Name="BatterySwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}"/>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Style="{StaticResource Label}" Text="البطارية"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="نسبة البطارية، وأيقونة على النوتش الصغير عند الشحن أو انخفاضها"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <CheckBox x:Name="MicSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}"/>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Style="{StaticResource Label}" Text="المايكروفون"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="نقطة حمراء عندما يستخدم برنامج المايكروفون، مع زر للكتم"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
             <TextBlock Style="{StaticResource Section}" Text="السلوك"/>
 
             <Border Style="{StaticResource Card}">
