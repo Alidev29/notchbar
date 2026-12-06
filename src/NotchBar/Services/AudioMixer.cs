@@ -12,10 +12,32 @@ using System.Windows.Media.Imaging;
 
 namespace NotchBar.Services;
 
+/// <summary>An output device: speakers, headphones, an HDMI screen…</summary>
+public sealed record AudioDevice(string Id, string Name, int FormFactor)
+{
+    // Windows' EndpointFormFactor values
+    public bool IsHeadphones => FormFactor is 3 or 5 or 6;
+    public bool IsScreen => FormFactor == 9;
+}
+
 /// <summary>One program that makes sound (Chrome, a game, Discord…), across all its audio sessions.</summary>
 public sealed class AppAudio
 {
     internal readonly List<(ISimpleAudioVolume Vol, IAudioMeterInformation? Meter)> Sessions = new();
+    internal readonly HashSet<uint> Pids = new();
+    /// <summary>Devices this program is playing on right now.</summary>
+    public HashSet<string> DeviceIds { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The device chosen for it, or null when it follows the Windows default.</summary>
+    public string? ChosenDeviceId { get; internal set; }
+
+    /// <summary>Send this program's sound to a device, or back to the Windows default (null).</summary>
+    public bool SetDevice(string? deviceId)
+    {
+        bool ok = Pids.Count > 0;
+        foreach (uint pid in Pids) ok &= AudioPolicy.Set(pid, deviceId);
+        if (ok) ChosenDeviceId = deviceId;
+        return ok;
+    }
 
     public AppAudio(string key, string name, string processName, ImageSource? icon)
     {
@@ -86,6 +108,10 @@ public sealed class AudioMixer : IDisposable
     readonly Dictionary<string, ImageSource?> _iconCache = new();
     readonly uint _self = (uint)Environment.ProcessId;
 
+    /// <summary>Output devices found by the last <see cref="Read"/>.</summary>
+    public List<AudioDevice> Devices { get; } = new();
+    public string? DefaultDeviceId { get; private set; }
+
     /// <summary>
     /// Programs that are making sound now, plus any program in <paramref name="alwaysInclude"/>
     /// (the media apps, so a paused YouTube still shows).
@@ -93,11 +119,18 @@ public sealed class AudioMixer : IDisposable
     public List<AppAudio> Read(ICollection<string> alwaysInclude)
     {
         ReleaseAll();
+        Devices.Clear();
+        DefaultDeviceId = null;
         var apps = new Dictionary<string, AppAudio>(StringComparer.OrdinalIgnoreCase);
         try
         {
             var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom();
             _com.Add(enumerator);
+            if (enumerator.GetDefaultAudioEndpoint(EDataFlow.Render, 1 /* eMultimedia */, out var def) == 0)
+            {
+                _com.Add(def);
+                if (def.GetId(out string defId) == 0) DefaultDeviceId = defId;
+            }
             if (enumerator.EnumAudioEndpoints(EDataFlow.Render, DEVICE_STATE_ACTIVE, out var devices) != 0) return new();
             _com.Add(devices);
             devices.GetCount(out uint count);
@@ -105,6 +138,8 @@ public sealed class AudioMixer : IDisposable
             {
                 if (devices.Item(d, out var device) != 0) continue;
                 _com.Add(device);
+                string deviceId = device.GetId(out string id) == 0 ? id : "";
+                if (deviceId.Length > 0) Devices.Add(Describe(device, deviceId));
                 var iid = typeof(IAudioSessionManager2).GUID;
                 if (device.Activate(ref iid, CLSCTX_ALL, IntPtr.Zero, out object o) != 0) continue;
                 var mgr = (IAudioSessionManager2)o;
@@ -132,6 +167,8 @@ public sealed class AudioMixer : IDisposable
                         apps[info.Path] = app;
                     }
                     app.Active |= active;
+                    app.Pids.Add(pid);
+                    if (deviceId.Length > 0) app.DeviceIds.Add(deviceId);
                     var vol = (ISimpleAudioVolume)ctl;
                     IAudioMeterInformation? meter = null;
                     try { meter = (IAudioMeterInformation)ctl; } catch { }
@@ -143,7 +180,42 @@ public sealed class AudioMixer : IDisposable
         {
             // Audio service hiccup (device unplugged mid-read): show what we have.
         }
+        foreach (var app in apps.Values)
+            foreach (uint pid in app.Pids)
+                if (AudioPolicy.Get(pid) is string chosen) { app.ChosenDeviceId = chosen; break; }
         return apps.Values.OrderByDescending(a => a.Active).ThenBy(a => a.Name).ToList();
+    }
+
+    static readonly PROPERTYKEY FriendlyNameKey = new(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 14);
+    static readonly PROPERTYKEY FormFactorKey = new(new Guid("1da5d803-d492-4edd-8c23-e0c0ffee7f0e"), 0);
+
+    AudioDevice Describe(IMMDevice device, string id)
+    {
+        string name = "جهاز صوت";
+        int form = 10;
+        if (device.OpenPropertyStore(0 /* STGM_READ */, out IntPtr storePtr) == 0 && storePtr != IntPtr.Zero)
+        {
+            try
+            {
+                var store = (IPropertyStore)Marshal.GetObjectForIUnknown(storePtr);
+                _com.Add(store);
+                var k = FriendlyNameKey;
+                if (store.GetValue(ref k, out var pv) == 0)
+                {
+                    if (pv.vt == 31 /* VT_LPWSTR */ && pv.p != IntPtr.Zero) name = Marshal.PtrToStringUni(pv.p) ?? name;
+                    PropVariantClear(ref pv);
+                }
+                k = FormFactorKey;
+                if (store.GetValue(ref k, out pv) == 0)
+                {
+                    if (pv.vt == 19 /* VT_UI4 */) form = (int)pv.u4;
+                    PropVariantClear(ref pv);
+                }
+            }
+            catch { }
+            finally { Marshal.Release(storePtr); }
+        }
+        return new AudioDevice(id, name, form);
     }
 
     (string Path, string Name, string Proc) ProcessInfo(uint pid)
@@ -224,6 +296,8 @@ public sealed class AudioMixer : IDisposable
 
     [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
     class MMDeviceEnumeratorCom { }
+
+    [DllImport("ole32.dll")] static extern int PropVariantClear(ref PROPVARIANT pv);
 }
 
 internal enum EDataFlow { Render = 0, Capture = 1, All = 2 }
@@ -312,4 +386,30 @@ internal interface IAudioMeterInformation
     [PreserveSig] int GetMeteringChannelCount(out int count);
     [PreserveSig] int GetChannelsPeakValues(int count, [Out, MarshalAs(UnmanagedType.LPArray)] float[] peaks);
     [PreserveSig] int QueryHardwareSupport(out int mask);
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct PROPERTYKEY
+{
+    public Guid fmtid;
+    public int pid;
+    public PROPERTYKEY(Guid f, int p) { fmtid = f; pid = p; }
+}
+
+[StructLayout(LayoutKind.Explicit, Size = 24)]
+internal struct PROPVARIANT
+{
+    [FieldOffset(0)] public ushort vt;
+    [FieldOffset(8)] public IntPtr p;
+    [FieldOffset(8)] public uint u4;
+}
+
+[ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IPropertyStore
+{
+    [PreserveSig] int GetCount(out int count);
+    [PreserveSig] int GetAt(int index, out PROPERTYKEY key);
+    [PreserveSig] int GetValue(ref PROPERTYKEY key, out PROPVARIANT value);
+    [PreserveSig] int SetValue(ref PROPERTYKEY key, ref PROPVARIANT value);
+    [PreserveSig] int Commit();
 }

@@ -36,8 +36,10 @@ public partial class NotchWindow : Window
     const double SoundsButtonW = 84;
     const double MixerRowH = 34;
     const int MixerMaxRows = 5;
+    const double DeviceRowH = 42;
+    const int DeviceMaxRows = 5;
 
-    enum View { Player, Mixer }
+    enum View { Player, Mixer, Devices }
 
     readonly AppSettings _s;
     readonly MediaService _media;
@@ -52,7 +54,7 @@ public partial class NotchWindow : Window
     TrayIcon? _tray;
     bool _open, _fullscreen, _peek, _tucked, _eqRunning;
     View _view = View.Player;
-    double _targetH;
+    double _targetH, _mixerH;
     int _lastMinute = -1;
     DateTime _lastWheel;
     readonly DispatcherTimer _hoverPoll; // click-through mode only: watches the pointer instead of mouse events
@@ -143,6 +145,7 @@ public partial class NotchWindow : Window
         BtnSounds.Click += (_, _) => ShowMixer(true);
         BtnSoundsClock.Click += (_, _) => ShowMixer(true);
         BtnMixerBack.Click += (_, _) => ShowMixer(false);
+        BtnDevicesBack.Click += (_, _) => ShowDevices(null);
 
         _media.Changed += OnMediaChanged;
 
@@ -327,7 +330,7 @@ public partial class NotchWindow : Window
     {
         if (_open == open) return;
         _open = open;
-        if (!open && _view == View.Mixer)
+        if (!open && _view != View.Player)
         {
             _view = View.Player;
             StopMixer();
@@ -347,7 +350,7 @@ public partial class NotchWindow : Window
     void OnWheel(object sender, MouseWheelEventArgs e)
     {
         e.Handled = true;
-        if (_view == View.Mixer) return; // the sound list scrolls / has its own sliders
+        if (_view != View.Player) return; // the sound lists scroll / have their own sliders
         if ((DateTime.Now - _lastWheel).TotalMilliseconds < 150) return; // touchpads send bursts
         _lastWheel = DateTime.Now;
         // Wheel up goes toward the first source, wheel down toward the last; it stops at both ends.
@@ -370,16 +373,27 @@ public partial class NotchWindow : Window
         var m = M;
         bool media = _media.HasMedia;
         bool mixer = _open && _view == View.Mixer;
+        bool devices = _open && _view == View.Devices;
 
         double w, h, r;
         double openW = m.OpenW + (_media.Sources.Count >= 2 ? MultiSourceExtra : 0);
-        if (mixer)
+        if (devices)
+        {
+            int rows = Math.Clamp(DeviceRows.Children.Count, 1, DeviceMaxRows);
+            w = m.OpenW + MultiSourceExtra;
+            h = Math.Max(m.OpenH, m.ExpandedPad.Top + 32 + rows * DeviceRowH + 14
+                + (DevicesError.Visibility == Visibility.Visible ? 34 : 0));
+            h = Math.Max(h, _mixerH); // opened from a row near the bottom: don't slip out from under the mouse
+            r = m.OpenRadius;
+        }
+        else if (mixer)
         {
             int rows = Math.Clamp(_rows.Count, 1, MixerMaxRows);
-            w = openW;
+            w = m.OpenW + MultiSourceExtra; // room for volume, level and the output button
             // Never shorter than the player: the mouse is near the bottom when it opens,
             // and a shrinking notch would slip out from under it and close.
             h = Math.Max(m.OpenH, m.ExpandedPad.Top + 32 + rows * MixerRowH + 14);
+            _mixerH = h;
             r = m.OpenRadius;
         }
         else if (_open)
@@ -425,10 +439,12 @@ public partial class NotchWindow : Window
         int fade = animate ? 160 : 0;
         int inDelay = _open ? 140 : 0;
         Fade(Collapsed, _open ? 0 : 1, fade, _open ? 0 : 120);
-        Fade(ExpMedia, _open && !mixer && media ? 1 : 0, fade, inDelay);
-        Fade(ExpClock, _open && !mixer && !media ? 1 : 0, fade, inDelay);
-        Fade(BtnSoundsClock, _open && !mixer && !media ? 1 : 0, fade, inDelay);
+        bool player = _open && !mixer && !devices;
+        Fade(ExpMedia, player && media ? 1 : 0, fade, inDelay);
+        Fade(ExpClock, player && !media ? 1 : 0, fade, inDelay);
+        Fade(BtnSoundsClock, player && !media ? 1 : 0, fade, inDelay);
         Fade(ExpMixer, mixer ? 1 : 0, fade, inDelay);
+        Fade(ExpDevices, devices ? 1 : 0, fade, inDelay);
 
         UpdateEq();
     }
@@ -630,6 +646,8 @@ public partial class NotchWindow : Window
         public required TextBlock Pct;
         public required Border Level;
         public required Path MuteIcon;
+        public required Button Output;
+        public required Path OutputIcon;
     }
 
     const string SpeakerIcon = "M4,9 V15 H8 L13,19 V5 L8,9 Z M16.5,12 A4.5,4.5 0 0 0 14,8 V16 A4.5,4.5 0 0 0 16.5,12 Z";
@@ -657,6 +675,8 @@ public partial class NotchWindow : Window
     {
         _meterTick.Stop();
         _mixerReload.Stop();
+        _devicesFor = null;
+        DeviceRows.Children.Clear();
         MixerRows.Children.Clear();
         _rows.Clear();
         _mixer?.Dispose();
@@ -690,6 +710,7 @@ public partial class NotchWindow : Window
             if (!row.Slider.IsMouseCaptureWithin) row.Slider.Value = Math.Round(apps[i].Volume * 100);
             row.Pct.Text = ClockFormat.Digits($"{row.Slider.Value:0}%", _s);
             row.MuteIcon.Data = Geometry.Parse(apps[i].Muted ? MutedIcon : SpeakerIcon);
+            ShowOutput(row);
         }
         _syncingRows = false;
     }
@@ -701,6 +722,7 @@ public partial class NotchWindow : Window
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(42) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(AudioPolicy.Available ? 30 : 0) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
 
         // icon
@@ -767,10 +789,27 @@ public partial class NotchWindow : Window
             Style = (Style)FindResource("IconButton"), Width = 28, Height = 28, Content = muteIcon,
             ToolTip = "كتم", HorizontalAlignment = HorizontalAlignment.Right,
         };
-        Grid.SetColumn(mute, 4);
+        Grid.SetColumn(mute, 5);
         g.Children.Add(mute);
 
-        var row = new MixerRow { Key = app.Key, App = app, Root = g, Slider = slider, Pct = pct, Level = level, MuteIcon = muteIcon };
+        // output device (speakers / headphones / screen)
+        var outIcon = new Path { Width = 13, Height = 13, Stretch = Stretch.Uniform };
+        var output = new Button
+        {
+            Style = (Style)FindResource("IconButton"), Width = 28, Height = 28, Content = outIcon,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Visibility = AudioPolicy.Available ? Visibility.Visible : Visibility.Collapsed,
+        };
+        Grid.SetColumn(output, 4);
+        g.Children.Add(output);
+
+        var row = new MixerRow
+        {
+            Key = app.Key, App = app, Root = g, Slider = slider, Pct = pct, Level = level, MuteIcon = muteIcon,
+            Output = output, OutputIcon = outIcon,
+        };
+        ShowOutput(row);
+        output.Click += (_, _) => ShowDevices(row.App);
         slider.ValueChanged += (_, e) =>
         {
             row.Pct.Text = ClockFormat.Digits($"{e.NewValue:0}%", _s);
@@ -785,6 +824,170 @@ public partial class NotchWindow : Window
 
         _rows.Add(row);
         MixerRows.Children.Add(g);
+    }
+
+    // ------------------------------------------------------------------ output device per program
+
+    AppAudio? _devicesFor;
+
+    const string HeadphonesGlyph = "M12,3 A9,9 0 0 0 3,12 V19 A2,2 0 0 0 5,21 H8 V13 H5 V12 A7,7 0 0 1 19,12 V13 H16 V21 H19 A2,2 0 0 0 21,19 V12 A9,9 0 0 0 12,3 Z";
+    const string SpeakerBoxGlyph = "M7,2 H17 A2,2 0 0 1 19,4 V20 A2,2 0 0 1 17,22 H7 A2,2 0 0 1 5,20 V4 A2,2 0 0 1 7,2 Z M12,5 A1.6,1.6 0 1 0 12,8.2 A1.6,1.6 0 1 0 12,5 Z M12,10.5 A4.25,4.25 0 1 0 12,19 A4.25,4.25 0 1 0 12,10.5 Z M12,12.75 A2,2 0 1 1 12,16.75 A2,2 0 1 1 12,12.75 Z";
+    const string ScreenGlyph = "M3,4 H21 A1,1 0 0 1 22,5 V16 A1,1 0 0 1 21,17 H3 A1,1 0 0 1 2,16 V5 A1,1 0 0 1 3,4 Z M4,6 V15 H20 V6 Z M11,17 H13 V20 H11 Z M7.5,20 H16.5 V22 H7.5 Z";
+    const string AutoGlyph = "M3,3 H11 V11 H3 Z M13,3 H21 V11 H13 Z M3,13 H11 V21 H3 Z M13,13 H21 V21 H13 Z";
+    const string CheckGlyph = "M9,16.2 L4.8,12 L3.4,13.4 L9,19 L21,7 L19.6,5.6 Z";
+
+    static string GlyphFor(AudioDevice? d) =>
+        d == null ? SpeakerBoxGlyph : d.IsHeadphones ? HeadphonesGlyph : d.IsScreen ? ScreenGlyph : SpeakerBoxGlyph;
+
+    static string KindOf(AudioDevice d) => d.FormFactor switch
+    {
+        0 => "جهاز عبر الشبكة",
+        1 => "مكبرات صوت",
+        2 => "مخرج صوت",
+        3 => "سماعة رأس",
+        5 => "سماعة بميكروفون",
+        6 => "سماعة هاتف",
+        8 => "مخرج رقمي",
+        9 => "شاشة / HDMI",
+        _ => "جهاز صوت",
+    };
+
+    AudioDevice? FindDevice(string? id) =>
+        id == null || _mixer == null ? null : _mixer.Devices.FirstOrDefault(d => string.Equals(d.Id, id, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The output button on a sound-list row: the device's icon, in the accent colour when one was chosen.</summary>
+    void ShowOutput(MixerRow row)
+    {
+        var app = row.App;
+        bool chosen = app.ChosenDeviceId != null;
+        var dev = FindDevice(app.ChosenDeviceId)
+                  ?? FindDevice(app.DeviceIds.FirstOrDefault())
+                  ?? FindDevice(_mixer?.DefaultDeviceId);
+        row.OutputIcon.Data = Geometry.Parse(GlyphFor(dev));
+        row.OutputIcon.SetResourceReference(Shape.FillProperty, chosen ? "Accent" : "NotchSub");
+        row.Output.ToolTip = dev == null ? "مخرج الصوت"
+            : chosen ? $"مخرج الصوت: {dev.Name}"
+            : $"مخرج الصوت: {dev.Name} (حسب ويندوز)";
+    }
+
+    /// <summary>Open the device list for a program, or go back to the sound list (null).</summary>
+    void ShowDevices(AppAudio? app)
+    {
+        DevicesError.Visibility = Visibility.Collapsed;
+        if (app == null || _mixer == null)
+        {
+            _devicesFor = null;
+            DeviceRows.Children.Clear();
+            if (_mixer != null)
+            {
+                _view = View.Mixer;
+                ReloadMixer();
+                _meterTick.Start();
+                _mixerReload.Start();
+            }
+            else _view = View.Player;
+            ApplyLayout(true);
+            return;
+        }
+
+        _devicesFor = app;
+        _view = View.Devices;
+        _meterTick.Stop();   // nothing moves on this page
+        _mixerReload.Stop();
+        DevicesTitle.Text = $"مخرج الصوت — {app.Name}";
+        BuildDeviceRows();
+        ApplyLayout(true);
+    }
+
+    void BuildDeviceRows()
+    {
+        DeviceRows.Children.Clear();
+        var app = _devicesFor;
+        if (app == null || _mixer == null) return;
+
+        var def = FindDevice(_mixer.DefaultDeviceId);
+        DeviceRows.Children.Add(DeviceItem(app, null, "تلقائي — حسب ويندوز",
+            def != null ? $"الآن: {def.Name}" : "يتبع الجهاز الافتراضي", AutoGlyph));
+        foreach (var d in _mixer.Devices.OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase))
+        {
+            string kind = KindOf(d);
+            if (string.Equals(d.Id, _mixer.DefaultDeviceId, StringComparison.OrdinalIgnoreCase)) kind += " · الافتراضي";
+            DeviceRows.Children.Add(DeviceItem(app, d.Id, d.Name, kind, GlyphFor(d)));
+        }
+    }
+
+    Button DeviceItem(AppAudio app, string? id, string title, string sub, string glyph)
+    {
+        bool selected = string.Equals(app.ChosenDeviceId, id, StringComparison.OrdinalIgnoreCase);
+
+        var g = new Grid();
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
+
+        // icon tile
+        var tile = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(7), HorizontalAlignment = HorizontalAlignment.Left };
+        tile.SetResourceReference(Border.BackgroundProperty, "NotchTrack");
+        var icon = new Path { Width = 14, Height = 14, Stretch = Stretch.Uniform, Data = Geometry.Parse(glyph) };
+        icon.SetResourceReference(Shape.FillProperty, selected ? "Accent" : "NotchFg");
+        tile.Child = icon;
+        g.Children.Add(tile);
+
+        // name + kind
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+        var name = new TextBlock
+        {
+            Text = title, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis,
+            FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal,
+            FlowDirection = DirectionOf(title), HorizontalAlignment = HorizontalAlignment.Left, ToolTip = title,
+        };
+        name.SetResourceReference(TextBlock.ForegroundProperty, "NotchFg");
+        var kind = new TextBlock
+        {
+            Text = sub, FontSize = 10.5, TextTrimming = TextTrimming.CharacterEllipsis,
+            HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 1, 0, 0),
+        };
+        kind.SetResourceReference(TextBlock.ForegroundProperty, "NotchSub");
+        text.Children.Add(name);
+        text.Children.Add(kind);
+        Grid.SetColumn(text, 1);
+        g.Children.Add(text);
+
+        // check mark on the chosen one
+        if (selected)
+        {
+            var check = new Path { Width = 13, Height = 13, Stretch = Stretch.Uniform, Data = Geometry.Parse(CheckGlyph), HorizontalAlignment = HorizontalAlignment.Right };
+            check.SetResourceReference(Shape.FillProperty, "Accent");
+            Grid.SetColumn(check, 2);
+            g.Children.Add(check);
+        }
+
+        var b = new Button { Style = (Style)FindResource("ListItem"), Content = g };
+        if (selected && TryFindResource("Accent") is SolidColorBrush accent)
+            b.Background = new SolidColorBrush(Color.FromArgb(0x26, accent.Color.R, accent.Color.G, accent.Color.B));
+        b.Click += (_, _) => PickDevice(app, id);
+        return b;
+    }
+
+    void PickDevice(AppAudio app, string? id)
+    {
+        if (string.Equals(app.ChosenDeviceId, id, StringComparison.OrdinalIgnoreCase)) { ShowDevices(null); return; }
+        if (!app.SetDevice(id))
+        {
+            DevicesError.Text = "ويندوز لم يسمح بتغيير مخرج هذا البرنامج. شغّل فيه صوتاً ثم جرّب مرة أخرى.";
+            DevicesError.Visibility = Visibility.Visible;
+            ApplyLayout(true);
+            return;
+        }
+        BuildDeviceRows(); // the ✓ moves at once
+        // Let the choice be seen for a moment, then return to the sound list.
+        var back = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(380) };
+        back.Tick += (_, _) =>
+        {
+            back.Stop();
+            if (_view == View.Devices && _devicesFor == app) ShowDevices(null);
+        };
+        back.Start();
     }
 
     void UpdateMeters()

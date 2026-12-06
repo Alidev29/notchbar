@@ -9,6 +9,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>NotchBar</AssemblyName>
     <RootNamespace>NotchBar</RootNamespace>
     <ApplicationIcon>Assets\notch.ico</ApplicationIcon>

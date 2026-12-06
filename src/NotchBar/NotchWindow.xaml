@@ -136,6 +136,29 @@
             </Setter>
         </Style>
 
+        <!-- A row in the device list -->
+        <Style x:Key="ListItem" TargetType="Button">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" CornerRadius="8" Height="40" Padding="10,0" Margin="0,0,0,2"
+                                Background="{TemplateBinding Background}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Stretch"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource NotchHover}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Small pill buttons: source chips and the "sounds" button -->
         <Style x:Key="Pill" TargetType="Button">
             <Setter Property="Focusable" Value="False"/>
@@ -316,6 +339,28 @@
                         <TextBlock x:Name="BigDate" FontSize="12" HorizontalAlignment="Center" FlowDirection="RightToLeft"
                                    Foreground="{DynamicResource NotchSub}"/>
                     </StackPanel>
+
+                    <!-- ===== Output device for one program ===== -->
+                    <Grid x:Name="ExpDevices" Margin="16,8,16,12" Opacity="0" IsHitTestVisible="False">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <DockPanel Margin="0,0,0,6">
+                            <Button x:Name="BtnDevicesBack" DockPanel.Dock="Left" Style="{StaticResource IconButton}" Width="26" Height="26" ToolTip="رجوع">
+                                <Path Style="{StaticResource Icon}" Width="12" Height="12" Data="M15.4,7.4 L14,6 L8,12 L14,18 L15.4,16.6 L10.8,12 Z"/>
+                            </Button>
+                            <TextBlock x:Name="DevicesTitle" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource NotchFg}"
+                                       VerticalAlignment="Center" HorizontalAlignment="Right" FlowDirection="RightToLeft"
+                                       Margin="8,0,4,0" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False">
+                            <StackPanel x:Name="DeviceRows" FlowDirection="RightToLeft"/>
+                        </ScrollViewer>
+                        <TextBlock x:Name="DevicesError" Grid.Row="2" FontSize="11" Foreground="#FB7185" TextWrapping="Wrap"
+                                   Margin="4,4,4,0" FlowDirection="RightToLeft" Visibility="Collapsed"/>
+                    </Grid>
 
                     <!-- ===== Sound list: volume per program ===== -->
                     <Grid x:Name="ExpMixer" Margin="16,8,16,12" Opacity="0" IsHitTestVisible="False">
