@@ -8,10 +8,13 @@ namespace NotchBar.Services;
 public enum NotchShape { Attached, Mini, Glass }
 public enum ThemeMode { System, Dark, Light }
 public enum FullscreenMode { Peek, Hidden, Visible }
+public enum UiLanguage { System, Arabic, English }
 
 /// <summary>User settings, stored as a small JSON file in %AppData%\NotchBar.</summary>
 public sealed class AppSettings
 {
+    /// <summary>Language of the notch and the settings window; System follows Windows.</summary>
+    public UiLanguage Language { get; set; } = UiLanguage.System;
     public NotchShape Shape { get; set; } = NotchShape.Attached;
     public ThemeMode Theme { get; set; } = ThemeMode.System;
     public string Accent { get; set; } = "#60A5FA";
@@ -53,7 +56,13 @@ public sealed class AppSettings
         try
         {
             if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), Json) ?? new AppSettings();
+            {
+                string text = File.ReadAllText(FilePath);
+                var s = JsonSerializer.Deserialize<AppSettings>(text, Json) ?? new AppSettings();
+                // Saved before there was a language choice: those versions were Arabic only, keep it so.
+                if (!text.Contains("\"Language\"", StringComparison.Ordinal)) s.Language = UiLanguage.Arabic;
+                return s;
+            }
         }
         catch
         {

@@ -13,7 +13,15 @@ internal static class ClockFormat
         Digits(t.ToString(s.Use24Hour ? "H:mm" : "h:mm", CultureInfo.InvariantCulture), s);
 
     public static string Date(DateTime t, AppSettings s) =>
-        Digits(t.ToString("dddd، d MMMM", Ar), s);
+        Digits(Lang.En ? t.ToString("dddd, MMMM d", CultureInfo.GetCultureInfo("en-US")) : t.ToString("dddd، d MMMM", Ar), s);
+
+    /// <summary>A number with a fraction, e.g. 0.3. With Arabic digits the separator is "٫":
+    /// a plain dot looks just like the Arabic zero "٠".</summary>
+    public static string Decimal(double v, AppSettings s)
+    {
+        string txt = Digits(v.ToString("0.#", CultureInfo.InvariantCulture), s);
+        return s.ArabicDigits ? txt.Replace('.', '٫') : txt;
+    }
 
     public static string Duration(TimeSpan d, AppSettings s)
     {

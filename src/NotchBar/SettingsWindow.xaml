@@ -4,7 +4,7 @@
         Title="إعدادات النوتش"
         Width="620" Height="760" MinWidth="480" MinHeight="420"
         WindowStartupLocation="CenterScreen"
-        FlowDirection="RightToLeft"
+        FlowDirection="RightToLeft" NumberSubstitution.Substitution="European"
         Background="{DynamicResource WinBg}"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
@@ -76,7 +76,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
                         <StackPanel Orientation="Horizontal" Background="Transparent">
-                            <TextBlock x:Name="Txt" Text="إيقاف" Foreground="{DynamicResource Sub}" FontSize="12"
+                            <TextBlock x:Name="Txt" Text="{DynamicResource S.Off}" Foreground="{DynamicResource Sub}" FontSize="12"
                                        VerticalAlignment="Center" Margin="0,0,10,0"/>
                             <Border x:Name="Track" Width="40" Height="20" CornerRadius="10" BorderThickness="1"
                                     BorderBrush="{DynamicResource SwitchOff}" Background="Transparent">
@@ -86,7 +86,7 @@
                         </StackPanel>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Txt" Property="Text" Value="تشغيل"/>
+                                <Setter TargetName="Txt" Property="Text" Value="{DynamicResource S.On}"/>
                                 <Setter TargetName="Track" Property="Background" Value="{DynamicResource Accent}"/>
                                 <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                                 <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
@@ -230,6 +230,22 @@
         <StackPanel Margin="24,8,24,24">
 
             <TextBlock Style="{StaticResource Section}" Text="المظهر"/>
+
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <Border DockPanel.Dock="Right" Style="{StaticResource SegHost}">
+                        <StackPanel x:Name="LangGroup" Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource Seg}" GroupName="Lang" Tag="System" Content="حسب ويندوز"/>
+                            <RadioButton Style="{StaticResource Seg}" GroupName="Lang" Tag="Arabic" Content="العربية"/>
+                            <RadioButton Style="{StaticResource Seg}" GroupName="Lang" Tag="English" Content="English"/>
+                        </StackPanel>
+                    </Border>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Style="{StaticResource Label}" Text="اللغة · Language"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="لغة النوتش وهذه النافذة"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
 
             <Border Style="{StaticResource Card}">
                 <DockPanel>
@@ -382,11 +398,12 @@
                 <DockPanel>
                     <Border DockPanel.Dock="Right" Style="{StaticResource SegHost}">
                         <StackPanel x:Name="DelayGroup" Orientation="Horizontal">
-                            <RadioButton Style="{StaticResource Seg}" GroupName="Delay" Tag="0" Content="فوري"/>
-                            <RadioButton Style="{StaticResource Seg}" GroupName="Delay" Tag="300" Content="0.3 ث"/>
-                            <RadioButton Style="{StaticResource Seg}" GroupName="Delay" Tag="600" Content="0.6 ث"/>
-                            <RadioButton Style="{StaticResource Seg}" GroupName="Delay" Tag="1000" Content="1 ث"/>
-                            <RadioButton Style="{StaticResource Seg}" GroupName="Delay" Tag="1500" Content="1.5 ث"/>
+                            <!-- labels are written in code: language and digits -->
+                            <RadioButton Style="{StaticResource Seg}" GroupName="Delay" Tag="0"/>
+                            <RadioButton Style="{StaticResource Seg}" GroupName="Delay" Tag="300"/>
+                            <RadioButton Style="{StaticResource Seg}" GroupName="Delay" Tag="600"/>
+                            <RadioButton Style="{StaticResource Seg}" GroupName="Delay" Tag="1000"/>
+                            <RadioButton Style="{StaticResource Seg}" GroupName="Delay" Tag="1500"/>
                         </StackPanel>
                     </Border>
                     <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">

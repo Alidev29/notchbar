@@ -22,7 +22,10 @@ public partial class SettingsWindow : Window
         }
         catch { }
 
+        Localize(true);
+
         _loading = true;
+        Select(LangGroup, _s.Language.ToString());
         Select(ShapeGroup, _s.Shape.ToString());
         Select(ThemeGroup, _s.Theme.ToString());
         Select(AccentGroup, _s.Accent);
@@ -36,11 +39,12 @@ public partial class SettingsWindow : Window
         CountSwitch.IsChecked = _s.ShowSourceCount;
         ClickThroughSwitch.IsChecked = _s.ClickThrough;
         OpacitySlider.Value = Math.Clamp(_s.NotchOpacity, 30, 100);
-        OpacityText.Text = $"{_s.NotchOpacity}%";
+        OpacityText.Text = ClockFormat.Digits($"{_s.NotchOpacity}%", _s);
         OpacityReset.IsEnabled = _s.NotchOpacity != AppSettings.DefaultOpacity;
         StartupSwitch.IsChecked = _s.RunAtStartup;
         _loading = false;
 
+        Wire(LangGroup, v => _s.Language = Enum.Parse<UiLanguage>(v));
         Wire(ShapeGroup, v => _s.Shape = Enum.Parse<NotchShape>(v));
         Wire(ThemeGroup, v => _s.Theme = Enum.Parse<ThemeMode>(v));
         Wire(AccentGroup, v => _s.Accent = v);
@@ -59,7 +63,7 @@ public partial class SettingsWindow : Window
         OpacitySlider.ValueChanged += (_, e) =>
         {
             int v = (int)Math.Round(e.NewValue / 5) * 5;
-            OpacityText.Text = $"{v}%";
+            OpacityText.Text = ClockFormat.Digits($"{v}%", _s);
             OpacityReset.IsEnabled = v != AppSettings.DefaultOpacity;
             if (_loading || v == _s.NotchOpacity) return;
             _s.NotchOpacity = v;
@@ -78,6 +82,27 @@ public partial class SettingsWindow : Window
     {
         base.OnSourceInitialized(e);
         ApplyTitleBar();
+    }
+
+    /// <summary>Language, direction and numbers. Called on open and after every settings change.</summary>
+    public void Localize(bool languageChanged)
+    {
+        if (languageChanged)
+        {
+            FlowDirection = Lang.Dir;
+            Resources["S.On"] = Lang.T("تشغيل", "On");
+            Resources["S.Off"] = Lang.T("إيقاف", "Off");
+            Lang.Translate(this);
+        }
+        // the digits choice applies here too
+        foreach (var c in DelayGroup.Children)
+        {
+            if (c is not RadioButton rb || rb.Tag is not string tag) continue;
+            int ms = int.Parse(tag);
+            rb.Content = ms == 0 ? Lang.T("فوري", "Instant")
+                : ClockFormat.Decimal(ms / 1000.0, _s) + Lang.T(" ث", " s");
+        }
+        OpacityText.Text = ClockFormat.Digits($"{(int)Math.Round(OpacitySlider.Value / 5) * 5}%", _s);
     }
 
     public void ApplyTitleBar()

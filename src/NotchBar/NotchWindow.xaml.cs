@@ -203,10 +203,10 @@ public partial class NotchWindow : Window
 
     void ShowMenu()
     {
-        var menu = new ContextMenu { FlowDirection = FlowDirection.RightToLeft, Placement = PlacementMode.MousePoint };
-        var settings = new MenuItem { Header = "الإعدادات" };
+        var menu = new ContextMenu { FlowDirection = Lang.Dir, Placement = PlacementMode.MousePoint };
+        var settings = new MenuItem { Header = Lang.T("الإعدادات", "Settings") };
         settings.Click += (_, _) => OpenSettings();
-        var exit = new MenuItem { Header = "إغلاق النوتش" };
+        var exit = new MenuItem { Header = Lang.T("إغلاق النوتش", "Quit NotchBar") };
         exit.Click += (_, _) => Application.Current.Shutdown();
         menu.Items.Add(settings);
         menu.Items.Add(new Separator());
@@ -219,8 +219,25 @@ public partial class NotchWindow : Window
 
     public void ApplySettings() => ApplySettings(animate: true);
 
+    bool? _langEn;
+
+    /// <summary>Texts and reading direction of the parts that follow the language.</summary>
+    void Localize()
+    {
+        if (_langEn == Lang.En) return;
+        _langEn = Lang.En;
+        Lang.Translate(this);
+        var dir = Lang.Dir;
+        var side = Lang.En ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        MixerTitle.FlowDirection = DevicesTitle.FlowDirection = dir;
+        MixerTitle.HorizontalAlignment = DevicesTitle.HorizontalAlignment = side;
+        MixerEmpty.FlowDirection = DeviceRows.FlowDirection = DevicesError.FlowDirection = dir;
+        BigDate.FlowDirection = EDate.FlowDirection = dir;
+    }
+
     void ApplySettings(bool animate)
     {
+        Localize();
         var m = M;
         Body.BorderThickness = m.Border;
         EarLeft.Visibility = EarRight.Visibility = m.Ears ? Visibility.Visible : Visibility.Collapsed;
@@ -232,7 +249,7 @@ public partial class NotchWindow : Window
         CThumb.CornerRadius = new CornerRadius(m.ThumbSize >= 18 ? 5 : 4);
         EDate.Visibility = BigDate.Visibility = _s.ShowDate ? Visibility.Visible : Visibility.Collapsed;
         ETitle.Cursor = _s.ClickTitleOpensTab ? Cursors.Hand : null;
-        ETitle.ToolTip = _s.ClickTitleOpensTab ? "اضغط للانتقال إلى التبويب" : null;
+        ETitle.ToolTip = _s.ClickTitleOpensTab ? Lang.T("اضغط للانتقال إلى التبويب", "Click to go to the tab") : null;
         _lastMinute = -1;
         UpdateClock();
         UpdateMediaContent();
@@ -787,7 +804,7 @@ public partial class NotchWindow : Window
         var mute = new Button
         {
             Style = (Style)FindResource("IconButton"), Width = 28, Height = 28, Content = muteIcon,
-            ToolTip = "كتم", HorizontalAlignment = HorizontalAlignment.Right,
+            ToolTip = Lang.T("كتم", "Mute"), HorizontalAlignment = HorizontalAlignment.Right,
         };
         Grid.SetColumn(mute, 5);
         g.Children.Add(mute);
@@ -841,15 +858,15 @@ public partial class NotchWindow : Window
 
     static string KindOf(AudioDevice d) => d.FormFactor switch
     {
-        0 => "جهاز عبر الشبكة",
-        1 => "مكبرات صوت",
-        2 => "مخرج صوت",
-        3 => "سماعة رأس",
-        5 => "سماعة بميكروفون",
-        6 => "سماعة هاتف",
-        8 => "مخرج رقمي",
-        9 => "شاشة / HDMI",
-        _ => "جهاز صوت",
+        0 => Lang.T("جهاز عبر الشبكة", "Network device"),
+        1 => Lang.T("مكبرات صوت", "Speakers"),
+        2 => Lang.T("مخرج صوت", "Line out"),
+        3 => Lang.T("سماعة رأس", "Headphones"),
+        5 => Lang.T("سماعة بميكروفون", "Headset"),
+        6 => Lang.T("سماعة هاتف", "Handset"),
+        8 => Lang.T("مخرج رقمي", "Digital output"),
+        9 => Lang.T("شاشة / HDMI", "Display / HDMI"),
+        _ => Lang.T("جهاز صوت", "Audio device"),
     };
 
     AudioDevice? FindDevice(string? id) =>
@@ -865,9 +882,9 @@ public partial class NotchWindow : Window
                   ?? FindDevice(_mixer?.DefaultDeviceId);
         row.OutputIcon.Data = Geometry.Parse(GlyphFor(dev));
         row.OutputIcon.SetResourceReference(Shape.FillProperty, chosen ? "Accent" : "NotchSub");
-        row.Output.ToolTip = dev == null ? "مخرج الصوت"
-            : chosen ? $"مخرج الصوت: {dev.Name}"
-            : $"مخرج الصوت: {dev.Name} (حسب ويندوز)";
+        row.Output.ToolTip = dev == null ? Lang.T("مخرج الصوت", "Output")
+            : chosen ? Lang.T($"مخرج الصوت: {dev.Name}", $"Output: {dev.Name}")
+            : Lang.T($"مخرج الصوت: {dev.Name} (حسب ويندوز)", $"Output: {dev.Name} (Windows default)");
     }
 
     /// <summary>Open the device list for a program, or go back to the sound list (null).</summary>
@@ -894,7 +911,7 @@ public partial class NotchWindow : Window
         _view = View.Devices;
         _meterTick.Stop();   // nothing moves on this page
         _mixerReload.Stop();
-        DevicesTitle.Text = $"مخرج الصوت — {app.Name}";
+        DevicesTitle.Text = Lang.T($"مخرج الصوت — {app.Name}", $"Output — {app.Name}");
         BuildDeviceRows();
         ApplyLayout(true);
     }
@@ -906,12 +923,12 @@ public partial class NotchWindow : Window
         if (app == null || _mixer == null) return;
 
         var def = FindDevice(_mixer.DefaultDeviceId);
-        DeviceRows.Children.Add(DeviceItem(app, null, "تلقائي — حسب ويندوز",
-            def != null ? $"الآن: {def.Name}" : "يتبع الجهاز الافتراضي", AutoGlyph));
+        DeviceRows.Children.Add(DeviceItem(app, null, Lang.T("تلقائي — حسب ويندوز", "Automatic — Windows default"),
+            def != null ? Lang.T($"الآن: {def.Name}", $"Now: {def.Name}") : Lang.T("يتبع الجهاز الافتراضي", "Follows the default device"), AutoGlyph));
         foreach (var d in _mixer.Devices.OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase))
         {
             string kind = KindOf(d);
-            if (string.Equals(d.Id, _mixer.DefaultDeviceId, StringComparison.OrdinalIgnoreCase)) kind += " · الافتراضي";
+            if (string.Equals(d.Id, _mixer.DefaultDeviceId, StringComparison.OrdinalIgnoreCase)) kind += Lang.T(" · الافتراضي", " · Default");
             DeviceRows.Children.Add(DeviceItem(app, d.Id, d.Name, kind, GlyphFor(d)));
         }
     }
@@ -974,7 +991,8 @@ public partial class NotchWindow : Window
         if (string.Equals(app.ChosenDeviceId, id, StringComparison.OrdinalIgnoreCase)) { ShowDevices(null); return; }
         if (!app.SetDevice(id))
         {
-            DevicesError.Text = "ويندوز لم يسمح بتغيير مخرج هذا البرنامج. شغّل فيه صوتاً ثم جرّب مرة أخرى.";
+            DevicesError.Text = Lang.T("ويندوز لم يسمح بتغيير مخرج هذا البرنامج. شغّل فيه صوتاً ثم جرّب مرة أخرى.",
+                "Windows did not allow changing this app's output. Play something in it, then try again.");
             DevicesError.Visibility = Visibility.Visible;
             ApplyLayout(true);
             return;

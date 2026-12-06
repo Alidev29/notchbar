@@ -191,7 +191,7 @@ public sealed class AudioMixer : IDisposable
 
     AudioDevice Describe(IMMDevice device, string id)
     {
-        string name = "جهاز صوت";
+        string name = Lang.T("جهاز صوت", "Audio device");
         int form = 10;
         if (device.OpenPropertyStore(0 /* STGM_READ */, out IntPtr storePtr) == 0 && storePtr != IntPtr.Zero)
         {
@@ -240,7 +240,7 @@ public sealed class AudioMixer : IDisposable
         {
             try { using var p = Process.GetProcessById((int)pid); proc = p.ProcessName.ToLowerInvariant(); name = p.ProcessName; } catch { }
             path = "pid:" + (proc.Length > 0 ? proc : pid.ToString());
-            if (name.Length == 0) name = "برنامج";
+            if (name.Length == 0) name = Lang.T("برنامج", "App");
         }
         return _procCache[pid] = (path, name, proc);
     }

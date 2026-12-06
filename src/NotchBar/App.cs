@@ -36,6 +36,7 @@ public sealed class App : Application
         RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
 
         Settings = AppSettings.Load();
+        Lang.Apply(Settings);
         ThemeManager.Apply(Settings);
         AutoStart.Apply(Settings.RunAtStartup);
 
@@ -45,11 +46,13 @@ public sealed class App : Application
 
         Settings.Changed += () =>
         {
+            bool langChanged = Lang.Apply(Settings);
             ThemeManager.Apply(Settings);
             AutoStart.Apply(Settings.RunAtStartup);
             Media.AutoPauseOthers = Settings.AutoPauseOthers;
             _notch.ApplySettings();
             _settingsWindow?.ApplyTitleBar();
+            _settingsWindow?.Localize(langChanged);
         };
 
         _ = Media.InitAsync();
