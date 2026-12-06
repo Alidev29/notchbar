@@ -1,0 +1,95 @@
+using System;
+using System.Threading;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using NotchBar.Services;
+
+namespace NotchBar;
+
+public sealed class App : Application
+{
+    Mutex? _single;
+    NotchWindow? _notch;
+    SettingsWindow? _settingsWindow;
+
+    public AppSettings Settings { get; private set; } = new();
+    public MediaService Media { get; private set; } = null!;
+
+    [STAThread]
+    public static void Main()
+    {
+        var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.Run();
+    }
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        _single = new Mutex(true, @"Local\NotchBar.SingleInstance", out bool first);
+        if (!first) { Shutdown(); return; } // already running
+
+        // The notch is tiny: drawing it on the CPU avoids loading the GPU pipeline
+        // and saves memory. Animations stay smooth at this size.
+        RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+
+        Settings = AppSettings.Load();
+        ThemeManager.Apply(Settings);
+        AutoStart.Apply(Settings.RunAtStartup);
+
+        Media = new MediaService(Dispatcher);
+        _notch = new NotchWindow(Settings, Media);
+        _notch.Show();
+
+        Settings.Changed += () =>
+        {
+            ThemeManager.Apply(Settings);
+            AutoStart.Apply(Settings.RunAtStartup);
+            _notch.ApplySettings();
+            _settingsWindow?.ApplyTitleBar();
+        };
+
+        _ = Media.InitAsync();
+
+        // Give back the start-up memory once everything is up.
+        var trim = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+        trim.Tick += (_, _) => { trim.Stop(); Native.TrimMemory(); };
+        trim.Start();
+    }
+
+    public void ShowSettings()
+    {
+        if (_settingsWindow != null)
+        {
+            _settingsWindow.Activate();
+            return;
+        }
+        _settingsWindow = new SettingsWindow(Settings);
+        _settingsWindow.Closed += (_, _) =>
+        {
+            _settingsWindow = null;
+            Native.TrimMemory(); // the settings window is gone: free what it used
+        };
+        _settingsWindow.Show();
+        _settingsWindow.Activate();
+    }
+
+    public void SystemThemeChanged()
+    {
+        if (Settings.Theme == ThemeMode.System)
+        {
+            ThemeManager.Apply(Settings);
+            _notch?.ApplySettings();
+            _settingsWindow?.ApplyTitleBar();
+        }
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _notch?.DisposeTray();
+        _single?.Dispose();
+        base.OnExit(e);
+    }
+}

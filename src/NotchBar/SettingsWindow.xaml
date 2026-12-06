@@ -1,0 +1,281 @@
+<Window x:Class="NotchBar.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="إعدادات النوتش"
+        Width="560" Height="680" MinWidth="480" MinHeight="420"
+        WindowStartupLocation="CenterScreen"
+        FlowDirection="RightToLeft"
+        Background="{DynamicResource WinBg}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+
+    <Window.Resources>
+        <!-- One setting = one card row -->
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource CardBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="16,10"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+            <Setter Property="MinHeight" Value="62"/>
+        </Style>
+        <Style x:Key="Section" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+            <Setter Property="Margin" Value="2,20,0,8"/>
+        </Style>
+        <Style x:Key="Label" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+            <Setter Property="FontSize" Value="14"/>
+        </Style>
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Sub}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+
+        <!-- Segmented choice -->
+        <Style x:Key="SegHost" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource SegBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SegBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="2"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="Seg" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bg" CornerRadius="4" Padding="10,5" Background="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SegOn}"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Opacity" Value="0.9"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- On/off switch (Windows 11 style) -->
+        <Style x:Key="Switch" TargetType="CheckBox">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <TextBlock x:Name="Txt" Text="إيقاف" Foreground="{DynamicResource Sub}" FontSize="12"
+                                       VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <Border x:Name="Track" Width="40" Height="20" CornerRadius="10" BorderThickness="1"
+                                    BorderBrush="{DynamicResource SwitchOff}" Background="Transparent">
+                                <Ellipse x:Name="Knob" Width="12" Height="12" Margin="3,0" HorizontalAlignment="Left"
+                                         Fill="{DynamicResource SwitchOff}"/>
+                            </Border>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Txt" Property="Text" Value="تشغيل"/>
+                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource Accent}"/>
+                                <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+                                <Setter TargetName="Knob" Property="Fill" Value="#111111"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Colour swatch -->
+        <Style x:Key="Swatch" TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="4,0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid Width="28" Height="28">
+                            <Ellipse x:Name="Ring" Stroke="{DynamicResource Fg}" StrokeThickness="2" Visibility="Hidden"/>
+                            <Ellipse Width="20" Height="20" Fill="{TemplateBinding Background}"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Shape tile -->
+        <Style x:Key="ShapeTile" TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="4,0"/>
+            <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bg" Width="68" Height="48" CornerRadius="6" BorderThickness="1"
+                                Background="{DynamicResource SegBg}" BorderBrush="{DynamicResource SegBorder}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                <Setter TargetName="Bg" Property="BorderThickness" Value="2"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="24,8,24,24">
+
+            <TextBlock Style="{StaticResource Section}" Text="المظهر"/>
+
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <StackPanel x:Name="ShapeGroup" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <RadioButton Style="{StaticResource ShapeTile}" GroupName="Shape" Tag="Attached">
+                            <Grid>
+                                <Border Width="28" Height="9" CornerRadius="0,0,5,5" Background="#000" VerticalAlignment="Top"/>
+                                <TextBlock Text="ملتصق" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,5"/>
+                            </Grid>
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource ShapeTile}" GroupName="Shape" Tag="Mini">
+                            <Grid>
+                                <Border Width="15" Height="6" CornerRadius="0,0,3,3" Background="#000" VerticalAlignment="Top"/>
+                                <TextBlock Text="صغير" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,5"/>
+                            </Grid>
+                        </RadioButton>
+                        <RadioButton Style="{StaticResource ShapeTile}" GroupName="Shape" Tag="Glass">
+                            <Grid>
+                                <Border Width="28" Height="9" CornerRadius="5" Background="#6B7280" VerticalAlignment="Top" Margin="0,5,0,0"/>
+                                <TextBlock Text="زجاجي" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,5"/>
+                            </Grid>
+                        </RadioButton>
+                    </StackPanel>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource Label}" Text="الشكل"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="اختر شكل النوتش"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <Border DockPanel.Dock="Right" Style="{StaticResource SegHost}">
+                        <StackPanel x:Name="ThemeGroup" Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource Seg}" GroupName="Theme" Tag="System" Content="حسب ويندوز"/>
+                            <RadioButton Style="{StaticResource Seg}" GroupName="Theme" Tag="Dark" Content="داكن"/>
+                            <RadioButton Style="{StaticResource Seg}" GroupName="Theme" Tag="Light" Content="فاتح"/>
+                        </StackPanel>
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource Label}" Text="الوضع"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="داكن أو فاتح للنوتش وهذه النافذة"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <StackPanel x:Name="AccentGroup" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <RadioButton Style="{StaticResource Swatch}" GroupName="Accent" Tag="#60A5FA" Background="#60A5FA" ToolTip="أزرق"/>
+                        <RadioButton Style="{StaticResource Swatch}" GroupName="Accent" Tag="#34D399" Background="#34D399" ToolTip="أخضر"/>
+                        <RadioButton Style="{StaticResource Swatch}" GroupName="Accent" Tag="#A78BFA" Background="#A78BFA" ToolTip="بنفسجي"/>
+                        <RadioButton Style="{StaticResource Swatch}" GroupName="Accent" Tag="#FB7185" Background="#FB7185" ToolTip="وردي"/>
+                        <RadioButton Style="{StaticResource Swatch}" GroupName="Accent" Tag="#FBBF24" Background="#FBBF24" ToolTip="ذهبي"/>
+                    </StackPanel>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource Label}" Text="لون التمييز"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="لون مؤشّر الصوت"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <TextBlock Style="{StaticResource Section}" Text="الساعة"/>
+
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <Border DockPanel.Dock="Right" Style="{StaticResource SegHost}">
+                        <StackPanel x:Name="DigitsGroup" Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource Seg}" GroupName="Digits" Tag="Latin" Content="12:45" FlowDirection="LeftToRight"/>
+                            <RadioButton Style="{StaticResource Seg}" GroupName="Digits" Tag="Arabic" Content="١٢:٤٥" FlowDirection="LeftToRight"/>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Style="{StaticResource Label}" Text="شكل الأرقام" VerticalAlignment="Center"/>
+                </DockPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <Border DockPanel.Dock="Right" Style="{StaticResource SegHost}">
+                        <StackPanel x:Name="HourGroup" Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource Seg}" GroupName="Hour" Tag="12" Content="12 ساعة"/>
+                            <RadioButton Style="{StaticResource Seg}" GroupName="Hour" Tag="24" Content="24 ساعة"/>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Style="{StaticResource Label}" Text="نظام الوقت" VerticalAlignment="Center"/>
+                </DockPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <CheckBox x:Name="DateSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource Label}" Text="إظهار التاريخ"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="عندما يكبر النوتش"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <TextBlock Style="{StaticResource Section}" Text="السلوك"/>
+
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <Border DockPanel.Dock="Right" Style="{StaticResource SegHost}">
+                        <StackPanel x:Name="FullscreenGroup" Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource Seg}" GroupName="Fs" Tag="Peek" Content="يظهر بالماوس"/>
+                            <RadioButton Style="{StaticResource Seg}" GroupName="Fs" Tag="Hidden" Content="مخفي دائماً"/>
+                            <RadioButton Style="{StaticResource Seg}" GroupName="Fs" Tag="Visible" Content="ظاهر دائماً"/>
+                        </StackPanel>
+                    </Border>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Style="{StaticResource Label}" Text="في ملء الشاشة"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="أثناء اللعب أو مشاهدة فيديو بملء الشاشة"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <CheckBox x:Name="StartupSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource Label}" Text="التشغيل مع ويندوز"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="يبدأ تلقائياً عند تشغيل الجهاز"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <TextBlock Style="{StaticResource Hint}" Margin="2,16,0,0"
+                       Text="التغييرات تُحفظ وتظهر مباشرة على النوتش أعلى الشاشة."/>
+        </StackPanel>
+    </ScrollViewer>
+</Window>
