@@ -1,3 +1,4 @@
+using System;
 using System.Windows;
 using System.Windows.Media;
 using Microsoft.Win32;
@@ -60,6 +61,11 @@ public static class ThemeManager
         }
         r["Accent"] = B(s.Accent);
 
+        // Background see-through level chosen by the user (content stays fully readable).
+        double k = Math.Clamp(s.NotchOpacity, 30, 100) / 100.0;
+        var bg = ((SolidColorBrush)r["NotchBg"]).Color;
+        r["NotchBg"] = Frozen(new SolidColorBrush(Color.FromArgb((byte)Math.Round(bg.A * k), bg.R, bg.G, bg.B)));
+
         // ---- settings window (Windows 11 look) ----
         if (IsLight)
         {
@@ -86,6 +92,8 @@ public static class ThemeManager
             r["SwitchOff"] = B("#CFCFCF");
         }
     }
+
+    static SolidColorBrush Frozen(SolidColorBrush b) { b.Freeze(); return b; }
 
     public static SolidColorBrush B(string hex)
     {

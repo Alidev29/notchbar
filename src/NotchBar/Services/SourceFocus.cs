@@ -28,9 +28,11 @@ internal static class SourceFocus
         var windows = TopWindowsOf(processName);
         if (windows.Count == 0) return;
 
-        if (Browsers.Contains(processName) && title.Length > 0)
+        string want = Normalize(title);
+        if (want.Length > 40) want = want[..40]; // tab titles can be cut or decorated ("(3) … - YouTube")
+
+        if (Browsers.Contains(processName) && want.Length > 0)
         {
-            string want = Normalize(title);
             foreach (var hwnd in windows)
             {
                 AutomationElement? root;
@@ -62,11 +64,33 @@ internal static class SourceFocus
                 }
             }
         }
-        // Not a browser, or the tab was not found: at least show the app.
+        // Not a browser, or the tab was not found: show the window whose title matches
+        // (a browser's title is its active tab), otherwise the app's first window.
+        foreach (var hwnd in windows)
+            if (want.Length > 0 && Normalize(WindowTitle(hwnd)).Contains(want)) { Bring(hwnd); return; }
         Bring(windows[0]);
     }
 
-    static string Normalize(string s) => s.Trim().ToLowerInvariant();
+    /// <summary>
+    /// Compare titles by their letters and digits only. Browsers add invisible direction marks,
+    /// different spaces and brackets around Arabic titles, so a plain comparison misses.
+    /// </summary>
+    static string Normalize(string s)
+    {
+        var sb = new StringBuilder(s.Length);
+        foreach (char ch in s)
+            if (char.IsLetterOrDigit(ch)) sb.Append(char.ToLowerInvariant(ch));
+        return sb.ToString();
+    }
+
+    static string WindowTitle(IntPtr h)
+    {
+        int n = GetWindowTextLength(h);
+        if (n <= 0) return "";
+        var sb = new StringBuilder(n + 1);
+        GetWindowText(h, sb, sb.Capacity);
+        return sb.ToString();
+    }
 
     static List<IntPtr> TopWindowsOf(string processName)
     {
@@ -113,6 +137,7 @@ internal static class SourceFocus
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder sb, int max);
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);

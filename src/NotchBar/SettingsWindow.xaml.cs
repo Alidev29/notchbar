@@ -34,6 +34,10 @@ public partial class SettingsWindow : Window
         TitleSwitch.IsChecked = _s.ClickTitleOpensTab;
         AutoPauseSwitch.IsChecked = _s.AutoPauseOthers;
         CountSwitch.IsChecked = _s.ShowSourceCount;
+        ClickThroughSwitch.IsChecked = _s.ClickThrough;
+        OpacitySlider.Value = Math.Clamp(_s.NotchOpacity, 30, 100);
+        OpacityText.Text = $"{_s.NotchOpacity}%";
+        OpacityReset.IsEnabled = _s.NotchOpacity != AppSettings.DefaultOpacity;
         StartupSwitch.IsChecked = _s.RunAtStartup;
         _loading = false;
 
@@ -47,6 +51,25 @@ public partial class SettingsWindow : Window
         TitleSwitch.Click += (_, _) => { _s.ClickTitleOpensTab = TitleSwitch.IsChecked == true; _s.Commit(); };
         AutoPauseSwitch.Click += (_, _) => { _s.AutoPauseOthers = AutoPauseSwitch.IsChecked == true; _s.Commit(); };
         CountSwitch.Click += (_, _) => { _s.ShowSourceCount = CountSwitch.IsChecked == true; _s.Commit(); };
+        ClickThroughSwitch.Click += (_, _) => { _s.ClickThrough = ClickThroughSwitch.IsChecked == true; _s.Commit(); };
+
+        // Transparency: live while dragging, saved shortly after the last change.
+        var saveSoon = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        saveSoon.Tick += (_, _) => { saveSoon.Stop(); _s.Save(); };
+        OpacitySlider.ValueChanged += (_, e) =>
+        {
+            int v = (int)Math.Round(e.NewValue / 5) * 5;
+            OpacityText.Text = $"{v}%";
+            OpacityReset.IsEnabled = v != AppSettings.DefaultOpacity;
+            if (_loading || v == _s.NotchOpacity) return;
+            _s.NotchOpacity = v;
+            _s.Preview();
+            saveSoon.Stop();
+            saveSoon.Start();
+        };
+        OpacityReset.Click += (_, _) => OpacitySlider.Value = AppSettings.DefaultOpacity;
+        Closed += (_, _) => { if (saveSoon.IsEnabled) { saveSoon.Stop(); _s.Save(); } };
+
         DateSwitch.Click += (_, _) => { _s.ShowDate = DateSwitch.IsChecked == true; _s.Commit(); };
         StartupSwitch.Click += (_, _) => { _s.RunAtStartup = StartupSwitch.IsChecked == true; _s.Commit(); };
     }

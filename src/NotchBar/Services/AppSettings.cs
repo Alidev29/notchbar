@@ -29,6 +29,11 @@ public sealed class AppSettings
     public bool AutoPauseOthers { get; set; }
     /// <summary>Show how many sources are playing on the small notch.</summary>
     public bool ShowSourceCount { get; set; }
+    /// <summary>While small, clicks go through the notch to the app behind it; it grows on hover only.</summary>
+    public bool ClickThrough { get; set; } = true;
+    /// <summary>Background opacity of the notch, 30–100 (%).</summary>
+    public int NotchOpacity { get; set; } = DefaultOpacity;
+    public const int DefaultOpacity = 100;
 
     /// <summary>Raised after any change, so the notch can redraw itself.</summary>
     [JsonIgnore] public Action? Changed;
@@ -69,6 +74,9 @@ public sealed class AppSettings
             // Not being able to save settings must never crash the notch.
         }
     }
+
+    /// <summary>Tell listeners without saving (live preview while dragging a slider).</summary>
+    public void Preview() => Changed?.Invoke();
 
     /// <summary>Save and tell listeners.</summary>
     public void Commit()

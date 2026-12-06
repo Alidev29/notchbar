@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="إعدادات النوتش"
-        Width="600" Height="720" MinWidth="480" MinHeight="420"
+        Width="620" Height="760" MinWidth="480" MinHeight="420"
         WindowStartupLocation="CenterScreen"
         FlowDirection="RightToLeft"
         Background="{DynamicResource WinBg}"
@@ -119,6 +119,88 @@
             </Setter>
         </Style>
 
+        <!-- Slider (Windows 11 style) -->
+        <Style x:Key="SetFill" TargetType="RepeatButton">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RepeatButton">
+                        <Border Height="4" CornerRadius="2" Background="{DynamicResource Accent}"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SetEmpty" TargetType="RepeatButton">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RepeatButton">
+                        <Border Background="Transparent"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SetThumb" TargetType="Thumb">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Grid Width="18" Height="18">
+                            <Ellipse Fill="{DynamicResource CardBg}" Stroke="{DynamicResource SegBorder}" StrokeThickness="1"/>
+                            <Ellipse Width="10" Height="10" Fill="{DynamicResource Accent}"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SetSlider" TargetType="Slider">
+            <Setter Property="IsMoveToPointEnabled" Value="True"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Grid Height="22" Background="Transparent">
+                            <Border Height="4" CornerRadius="2" Background="{DynamicResource SegBorder}" VerticalAlignment="Center"/>
+                            <Track x:Name="PART_Track">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="Slider.DecreaseLarge" Style="{StaticResource SetFill}"/>
+                                </Track.DecreaseRepeatButton>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="Slider.IncreaseLarge" Style="{StaticResource SetEmpty}"/>
+                                </Track.IncreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Style="{StaticResource SetThumb}"/>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="TextButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" CornerRadius="4" Padding="10,4" BorderThickness="1"
+                                Background="{DynamicResource SegBg}" BorderBrush="{DynamicResource SegBorder}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SegOn}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Shape tile -->
         <Style x:Key="ShapeTile" TargetType="RadioButton">
             <Setter Property="Cursor" Value="Hand"/>
@@ -210,6 +292,22 @@
                 </DockPanel>
             </Border>
 
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Slider x:Name="OpacitySlider" Style="{StaticResource SetSlider}" Width="150" Minimum="30" Maximum="100"
+                                SmallChange="5" LargeChange="10" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="OpacityText" Width="44" Margin="8,0,8,0" FontSize="12" VerticalAlignment="Center"
+                                   TextAlignment="Center" Foreground="{DynamicResource Sub}"/>
+                        <Button x:Name="OpacityReset" Style="{StaticResource TextButton}" Content="افتراضي" ToolTip="إرجاع الشفافية إلى 100%"/>
+                    </StackPanel>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Style="{StaticResource Label}" Text="شفافية الخلفية"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="الكتابة تبقى واضحة"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
             <TextBlock Style="{StaticResource Section}" Text="الساعة"/>
 
             <Border Style="{StaticResource Card}">
@@ -294,6 +392,16 @@
                     <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                         <TextBlock Style="{StaticResource Label}" Text="سرعة التكبير"/>
                         <TextBlock Style="{StaticResource Hint}" Text="كم يبقى الماوس على النوتش قبل أن يكبر"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <CheckBox x:Name="ClickThroughSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}"/>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Style="{StaticResource Label}" Text="الضغط يصل لما خلف النوتش الصغير"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="تستطيع الضغط على أزرار البرنامج تحته. يكبر النوتش عندما تُبقي الماوس عليه، وعجلة الماوس تعمل بعد أن يكبر."/>
                     </StackPanel>
                 </DockPanel>
             </Border>

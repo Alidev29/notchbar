@@ -32,6 +32,8 @@ public partial class NotchWindow : Window
         new Thickness(1), false, true, new Thickness(7, 0, 12, 0), new Thickness(16, 10, 16, 12), 13, 18);
 
     const double BadgeExtra = 22;
+    const double MultiSourceExtra = 40;  // a bit wider when the source chips are shown
+    const double SoundsButtonW = 84;
     const double MixerRowH = 34;
     const int MixerMaxRows = 5;
 
@@ -53,6 +55,8 @@ public partial class NotchWindow : Window
     double _targetH;
     int _lastMinute = -1;
     DateTime _lastWheel;
+    readonly DispatcherTimer _hoverPoll; // click-through mode only: watches the pointer instead of mouse events
+    bool _hoverInside, _clickThrough;
 
     AudioMixer? _mixer;
     readonly List<MixerRow> _rows = new();
@@ -89,6 +93,9 @@ public partial class NotchWindow : Window
             SetOpen(false);
             ApplyFullscreen(true);
         };
+
+        _hoverPoll = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(80) };
+        _hoverPoll.Tick += (_, _) => PollHover();
 
         _meterTick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
         _meterTick.Tick += (_, _) => UpdateMeters();
@@ -228,6 +235,78 @@ public partial class NotchWindow : Window
         UpdateMediaContent();
         ApplyLayout(animate);
         ApplyFullscreen(animate);
+        UpdateInputMode();
+    }
+
+    // ------------------------------------------------------------------ click-through while small
+
+    /// <summary>
+    /// Small notch + click-through on: the window ignores the mouse, so clicks reach the app
+    /// behind it; a light pointer check (every 80 ms) notices when the mouse rests on the notch.
+    /// Big notch: normal mouse handling so its buttons work.
+    /// </summary>
+    void UpdateInputMode()
+    {
+        if (_hwnd == IntPtr.Zero) return;
+        bool want = _s.ClickThrough && !_open;
+        if (want != _clickThrough)
+        {
+            Native.SetClickThrough(_hwnd, want);
+            _clickThrough = want;
+        }
+        if (want && IsVisible) _hoverPoll.Start();
+        else
+        {
+            _hoverPoll.Stop();
+            _hoverInside = false;
+        }
+    }
+
+    void PollHover()
+    {
+        if (!Native.GetCursorPos(out var p)) return;
+        var source = PresentationSource.FromVisual(this);
+        if (source?.CompositionTarget == null) return;
+        double scale = source.CompositionTarget.TransformToDevice.M11;
+
+        bool inside;
+        if (_tucked)
+        {
+            // Hidden in fullscreen: the very top edge, around the middle, brings it back.
+            var origin = PointToScreen(new Point(0, 0));
+            double centerX = origin.X + ActualWidth * scale / 2;
+            inside = p.Y <= origin.Y + 2 && Math.Abs(p.X - centerX) <= 160 * scale;
+        }
+        else
+        {
+            double ear = M.Ears ? 10 : 0;
+            var tl = Body.PointToScreen(new Point(-ear, 0));
+            var br = Body.PointToScreen(new Point(Body.ActualWidth + ear, Body.ActualHeight));
+            inside = p.X >= tl.X && p.X <= br.X && p.Y >= tl.Y - 2 && p.Y <= br.Y;
+        }
+
+        if (inside && !_hoverInside)
+        {
+            _closeDelay.Stop();
+            if (_tucked)
+            {
+                _peek = true;
+                ApplyFullscreen(true);
+                return; // next check looks at the notch itself
+            }
+            _hoverInside = true;
+            StartOpen();
+        }
+        else if (!inside && _hoverInside)
+        {
+            _hoverInside = false;
+            _openDelay.Stop();
+            if (_peek) StartClose();
+        }
+        else if (!inside && _peek && !_closeDelay.IsEnabled)
+        {
+            StartClose();
+        }
     }
 
     void StartOpen()
@@ -255,6 +334,7 @@ public partial class NotchWindow : Window
         }
         ApplyLayout(true);
         UpdateProgress();
+        UpdateInputMode();
     }
 
     void OnMediaChanged()
@@ -292,16 +372,19 @@ public partial class NotchWindow : Window
         bool mixer = _open && _view == View.Mixer;
 
         double w, h, r;
+        double openW = m.OpenW + (_media.Sources.Count >= 2 ? MultiSourceExtra : 0);
         if (mixer)
         {
             int rows = Math.Clamp(_rows.Count, 1, MixerMaxRows);
-            w = m.OpenW;
-            h = m.ExpandedPad.Top + 32 + rows * MixerRowH + 14;
+            w = openW;
+            // Never shorter than the player: the mouse is near the bottom when it opens,
+            // and a shrinking notch would slip out from under it and close.
+            h = Math.Max(m.OpenH, m.ExpandedPad.Top + 32 + rows * MixerRowH + 14);
             r = m.OpenRadius;
         }
         else if (_open)
         {
-            w = media ? m.OpenW : m.ClockW;
+            w = media ? openW : m.ClockW;
             h = media ? m.OpenH : m.ClockH;
             r = m.OpenRadius;
         }
@@ -368,6 +451,7 @@ public partial class NotchWindow : Window
         double y = _tucked ? -(_targetH + M.Top + 12) : 0;
         Animate(Shift, TranslateTransform.YProperty, y, animate ? 260 : 0, CloseEase);
         UpdateEq();
+        UpdateInputMode();
     }
 
     // ------------------------------------------------------------------ content
@@ -387,6 +471,10 @@ public partial class NotchWindow : Window
         }
 
         if (_open && _media.HasMedia && _media.IsPlaying) UpdateProgress();
+
+        // Safety net: if the pointer left before the window noticed it (possible right after
+        // switching out of click-through), close anyway.
+        if (_open && !NotchRoot.IsMouseOver && !_closeDelay.IsEnabled) StartClose();
     }
 
     void UpdateClock()
@@ -412,6 +500,10 @@ public partial class NotchWindow : Window
         CTitle.Text = c.Title;
         ETitle.Text = c.Title;
         ESub.Text = string.IsNullOrWhiteSpace(c.Artist) ? c.AppName : $"{c.Artist} · {c.AppName}";
+        // Arabic titles read right-to-left (and are cut on the correct side), but stay left-aligned.
+        CTitle.FlowDirection = ETitle.FlowDirection = DirectionOf(c.Title);
+        ESub.FlowDirection = DirectionOf(ESub.Text);
+        ETitle.HorizontalAlignment = ESub.HorizontalAlignment = HorizontalAlignment.Left;
 
         IcoPause.Visibility = c.IsPlaying ? Visibility.Visible : Visibility.Collapsed;
         IcoPlay.Visibility = c.IsPlaying ? Visibility.Collapsed : Visibility.Visible;
@@ -430,6 +522,14 @@ public partial class NotchWindow : Window
         SourceChips.Children.Clear();
         var list = _media.Sources;
         if (list.Count < 2) return;
+
+        // Share the row between the chips; if there is not enough room for words, show pictures only.
+        var m = M;
+        double row = m.OpenW + MultiSourceExtra - m.ExpandedPad.Left - m.ExpandedPad.Right - SoundsButtonW;
+        double perChip = row / list.Count - 6;
+        double textW = perChip - 48; // picture + dot + padding
+        bool withText = textW >= 40;
+
         foreach (var src in list)
         {
             bool on = src == _media.Current;
@@ -443,9 +543,11 @@ public partial class NotchWindow : Window
             var text = new TextBlock
             {
                 Text = src.Title,
-                MaxWidth = 92,
+                MaxWidth = Math.Max(0, textW),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
+                FlowDirection = DirectionOf(src.Title),
+                Visibility = withText ? Visibility.Visible : Visibility.Collapsed,
             };
             text.SetResourceReference(TextBlock.ForegroundProperty, on ? "NotchFg" : "NotchSub");
 
@@ -453,6 +555,7 @@ public partial class NotchWindow : Window
             content.Children.Add(thumb);
             content.Children.Add(dot);
             content.Children.Add(text);
+            if (!withText) dot.Margin = new Thickness(0, 0, 2, 0);
 
             var chip = new Button
             {
@@ -720,6 +823,17 @@ public partial class NotchWindow : Window
         }
         var a = new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)) { BeginTime = TimeSpan.FromMilliseconds(delayMs) };
         el.BeginAnimation(OpacityProperty, a, HandoffBehavior.SnapshotAndReplace);
+    }
+
+    /// <summary>Right-to-left when the first real letter is Arabic (or another RTL script).</summary>
+    static FlowDirection DirectionOf(string s)
+    {
+        foreach (char ch in s)
+        {
+            if (ch >= '\u0590' && ch <= '\u08FF' || ch >= '\uFB1D' && ch <= '\uFEFC') return FlowDirection.RightToLeft;
+            if (char.IsLetter(ch)) return FlowDirection.LeftToRight;
+        }
+        return FlowDirection.LeftToRight;
     }
 
     static bool IsInside<T>(DependencyObject d) where T : DependencyObject
