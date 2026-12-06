@@ -1,0 +1,15 @@
+name: اقتراح · Feature request
+description: فكرة لتحسين NotchBar · An idea to improve NotchBar
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: ما الفكرة؟ · What's the idea?
+      description: وما المشكلة التي تحلها لك؟ · And what problem does it solve for you?
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: صور أو أمثلة · Pictures or examples

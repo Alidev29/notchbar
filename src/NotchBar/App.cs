@@ -11,6 +11,8 @@ namespace NotchBar;
 public sealed class App : Application
 {
     Mutex? _single;
+    static DateTime _errorWindow;
+    static int _errorCount;
     NotchWindow? _notch;
     SettingsWindow? _settingsWindow;
 
@@ -20,7 +22,22 @@ public sealed class App : Application
     [STAThread]
     public static void Main()
     {
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error("crash", e.ExceptionObject as Exception);
+        System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            Log.Error("background task", e.Exception);
+            e.SetObserved();
+        };
+
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.DispatcherUnhandledException += (_, e) =>
+        {
+            Log.Error("ui", e.Exception);
+            // Keep the notch alive after a one-off error; give up if errors keep coming.
+            var now = DateTime.Now;
+            if ((now - _errorWindow).TotalMinutes > 1) { _errorWindow = now; _errorCount = 0; }
+            e.Handled = ++_errorCount <= 5;
+        };
         app.Run();
     }
 

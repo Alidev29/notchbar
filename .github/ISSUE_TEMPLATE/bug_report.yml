@@ -1,0 +1,51 @@
+name: مشكلة · Bug report
+description: شيء لا يعمل كما يجب · Something doesn't work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: ماذا حدث؟ · What happened?
+      description: وماذا كنت تتوقع أن يحدث؟ · And what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: خطوات تكرار المشكلة · Steps to reproduce
+      placeholder: |
+        1. شغّلت يوتيوب في Chrome · Played YouTube in Chrome
+        2. …
+  - type: input
+    id: version
+    attributes:
+      label: إصدار NotchBar · NotchBar version
+      description: الإعدادات ← حول · Settings → About
+      placeholder: 0.8.0
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: ويندوز · Windows
+      options:
+        - Windows 11
+        - Windows 10
+        - غير ذلك · Other
+    validations:
+      required: true
+  - type: dropdown
+    id: download
+    attributes:
+      label: النسخة · Download
+      options:
+        - الكاملة · Full (NotchBar-win-x64.zip)
+        - الصغيرة · Small (NotchBar-win-x64-small.zip)
+        - بنيتها بنفسي · Built from source
+  - type: textarea
+    id: extra
+    attributes:
+      label: صور وسجل الأخطاء · Screenshots and error log
+      description: |
+        اسحب الصور هنا. إن وُجد سجل أخطاء (الإعدادات ← حول ← سجل الأخطاء) أرفقه أيضاً.
+        Drag screenshots here. If there is an error log (Settings → About → Error log), attach it too.

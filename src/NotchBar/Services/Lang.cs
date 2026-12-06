@@ -94,6 +94,13 @@ internal static class Lang
         ["يبدأ تلقائياً عند تشغيل الجهاز"] = "Starts automatically when you sign in",
         ["التغييرات تُحفظ وتظهر مباشرة على النوتش أعلى الشاشة."] = "Changes are saved and show on the notch right away.",
         ["لمحة عند تغيّر المقطع"] = "Show new tracks",
+        ["حول"] = "About",
+        ["لا يتصل بالإنترنت ولا يجمع أي بيانات. كل شيء يبقى على جهازك."] =
+            "Never goes online and collects no data. Everything stays on your computer.",
+        ["صفحة المشروع"] = "Project page",
+        ["الإبلاغ عن مشكلة"] = "Report a problem",
+        ["سجل الأخطاء"] = "Error log",
+        ["أرفقه مع البلاغ إن وُجد"] = "Attach it to your report if there is one",
         ["يكبر النوتش لحظة ليعرض المقطع الجديد"] = "The notch opens for a moment to show what started playing",
         ["المؤقت"] = "Timer",
         ["مدة البومودورو"] = "Pomodoro length",

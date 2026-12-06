@@ -84,8 +84,21 @@ public partial class SettingsWindow : Window
         OpacityReset.Click += (_, _) => OpacitySlider.Value = AppSettings.DefaultOpacity;
         Closed += (_, _) => { if (saveSoon.IsEnabled) { saveSoon.Stop(); _s.Save(); } };
 
+        BtnProject.Click += (_, _) => Open(ProjectUrl);
+        BtnReport.Click += (_, _) => Open(ProjectUrl + "/issues/new/choose");
+        BtnLog.Click += (_, _) => Open(Log.FilePath);
+        BtnLog.IsEnabled = System.IO.File.Exists(Log.FilePath);
+
         DateSwitch.Click += (_, _) => { _s.ShowDate = DateSwitch.IsChecked == true; _s.Commit(); };
         StartupSwitch.Click += (_, _) => { _s.RunAtStartup = StartupSwitch.IsChecked == true; _s.Commit(); };
+    }
+
+    const string ProjectUrl = "https://github.com/Alidev29/notchbar";
+
+    static void Open(string target)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) { UseShellExecute = true }); }
+        catch (Exception ex) { Log.Error("open " + target, ex); }
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -113,6 +126,8 @@ public partial class SettingsWindow : Window
                 : ClockFormat.Decimal(ms / 1000.0, _s) + Lang.T(" ث", " s");
         }
         OpacityText.Text = ClockFormat.Digits($"{(int)Math.Round(OpacitySlider.Value / 5) * 5}%", _s);
+        VersionText.Text = Lang.T($"الإصدار {Log.Version}", $"Version {Log.Version}");
+        VersionText.FlowDirection = Lang.Dir;
         foreach (var c in PomodoroGroup.Children)
         {
             if (c is not RadioButton rb || rb.Tag is not string tag) continue;
