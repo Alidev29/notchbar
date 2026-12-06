@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -22,25 +24,39 @@ public partial class NotchWindow : Window
         Thickness Border, bool Ears, bool AllCorners,
         Thickness CollapsedPad, Thickness ExpandedPad, double TimeSize, double ThumbSize);
 
-    static readonly Metrics Attached = new(92, 176, 26, 380, 132, 220, 96, 14, 22, 0,
-        new Thickness(0), true, false, new Thickness(10, 0, 10, 0), new Thickness(18, 8, 18, 14), 13, 16);
-    static readonly Metrics Mini = new(56, 70, 18, 380, 140, 220, 96, 9, 18, 0,
-        new Thickness(1, 0, 1, 1), false, false, new Thickness(8, 0, 8, 0), new Thickness(18, 10, 18, 14), 11, 16);
-    static readonly Metrics Glass = new(84, 220, 30, 380, 136, 220, 96, 15, 20, 6,
-        new Thickness(1), false, true, new Thickness(7, 0, 12, 0), new Thickness(16, 10, 16, 14), 13, 18);
+    static readonly Metrics Attached = new(92, 176, 26, 380, 166, 220, 96, 14, 22, 0,
+        new Thickness(0), true, false, new Thickness(10, 0, 10, 0), new Thickness(18, 8, 18, 12), 13, 16);
+    static readonly Metrics Mini = new(56, 70, 18, 380, 172, 220, 96, 9, 18, 0,
+        new Thickness(1, 0, 1, 1), false, false, new Thickness(8, 0, 8, 0), new Thickness(18, 10, 18, 12), 11, 16);
+    static readonly Metrics Glass = new(84, 220, 30, 380, 170, 220, 96, 15, 20, 6,
+        new Thickness(1), false, true, new Thickness(7, 0, 12, 0), new Thickness(16, 10, 16, 12), 13, 18);
+
+    const double BadgeExtra = 22;
+    const double MixerRowH = 34;
+    const int MixerMaxRows = 5;
+
+    enum View { Player, Mixer }
 
     readonly AppSettings _s;
     readonly MediaService _media;
     readonly DispatcherTimer _tick;      // once a second: clock, fullscreen check, progress bar
-    readonly DispatcherTimer _openDelay; // small delay so passing the mouse by does not pop it open
+    readonly DispatcherTimer _openDelay; // the user-chosen delay before the notch grows
     readonly DispatcherTimer _closeDelay;
+    readonly DispatcherTimer _meterTick;   // sound list only: level bars
+    readonly DispatcherTimer _mixerReload; // sound list only: programs that start/stop sound
     readonly ImageBrush _thumbBrush;
 
     IntPtr _hwnd;
     TrayIcon? _tray;
     bool _open, _fullscreen, _peek, _tucked, _eqRunning;
+    View _view = View.Player;
     double _targetH;
     int _lastMinute = -1;
+    DateTime _lastWheel;
+
+    AudioMixer? _mixer;
+    readonly List<MixerRow> _rows = new();
+    bool _syncingRows;
 
     static readonly IEasingFunction OpenEase = new BackEase { Amplitude = 0.22, EasingMode = EasingMode.EaseOut };
     static readonly IEasingFunction CloseEase = new CubicEase { EasingMode = EasingMode.EaseOut };
@@ -62,7 +78,7 @@ public partial class NotchWindow : Window
         _tick = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
         _tick.Tick += (_, _) => OnTick();
 
-        _openDelay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+        _openDelay = new DispatcherTimer();
         _openDelay.Tick += (_, _) => { _openDelay.Stop(); SetOpen(true); };
 
         _closeDelay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
@@ -74,13 +90,19 @@ public partial class NotchWindow : Window
             ApplyFullscreen(true);
         };
 
-        NotchRoot.MouseEnter += (_, _) => { _closeDelay.Stop(); if (!_open) _openDelay.Start(); };
+        _meterTick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+        _meterTick.Tick += (_, _) => UpdateMeters();
+        _mixerReload = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _mixerReload.Tick += (_, _) => ReloadMixer();
+
+        NotchRoot.MouseEnter += (_, _) => { _closeDelay.Stop(); if (!_open) StartOpen(); };
         NotchRoot.MouseLeave += (_, _) => { _openDelay.Stop(); StartClose(); };
         NotchRoot.MouseLeftButtonUp += (_, e) =>
         {
-            if (!_open && !(e.OriginalSource is DependencyObject d && IsInside<Button>(d))) { _openDelay.Stop(); SetOpen(true); }
+            if (!_open && !(e.OriginalSource is DependencyObject d && IsInside<ButtonBase>(d))) { _openDelay.Stop(); SetOpen(true); }
         };
         NotchRoot.MouseRightButtonUp += (_, e) => { e.Handled = true; ShowMenu(); };
+        NotchRoot.MouseWheel += OnWheel;
 
         HotStrip.MouseEnter += (_, _) =>
         {
@@ -94,10 +116,26 @@ public partial class NotchWindow : Window
         BtnPlay.Click += (_, _) => _media.TogglePlayPause();
         Track.MouseLeftButtonUp += (_, e) =>
         {
-            if (_media.Duration <= TimeSpan.Zero || Track.ActualWidth <= 0) return;
+            var c = _media.Current;
+            if (c == null || c.Duration <= TimeSpan.Zero || Track.ActualWidth <= 0) return;
             double f = Math.Clamp(e.GetPosition(Track).X / Track.ActualWidth, 0, 1);
-            _media.Seek(TimeSpan.FromTicks((long)(_media.Duration.Ticks * f)));
+            _media.Seek(TimeSpan.FromTicks((long)(c.Duration.Ticks * f)));
         };
+
+        // Click the title: go to the tab / app that plays it.
+        ETitle.MouseEnter += (_, _) => { if (_s.ClickTitleOpensTab) ETitle.TextDecorations = TextDecorations.Underline; };
+        ETitle.MouseLeave += (_, _) => ETitle.TextDecorations = null;
+        ETitle.MouseLeftButtonUp += (_, e) =>
+        {
+            var c = _media.Current;
+            if (!_s.ClickTitleOpensTab || c == null) return;
+            e.Handled = true;
+            _ = SourceFocus.GoToAsync(c.ProcessName, c.Title);
+        };
+
+        BtnSounds.Click += (_, _) => ShowMixer(true);
+        BtnSoundsClock.Click += (_, _) => ShowMixer(true);
+        BtnMixerBack.Click += (_, _) => ShowMixer(false);
 
         _media.Changed += OnMediaChanged;
 
@@ -183,11 +221,21 @@ public partial class NotchWindow : Window
         CThumb.Width = CThumb.Height = m.ThumbSize;
         CThumb.CornerRadius = new CornerRadius(m.ThumbSize >= 18 ? 5 : 4);
         EDate.Visibility = BigDate.Visibility = _s.ShowDate ? Visibility.Visible : Visibility.Collapsed;
+        ETitle.Cursor = _s.ClickTitleOpensTab ? Cursors.Hand : null;
+        ETitle.ToolTip = _s.ClickTitleOpensTab ? "اضغط للانتقال إلى التبويب" : null;
         _lastMinute = -1;
         UpdateClock();
         UpdateMediaContent();
         ApplyLayout(animate);
         ApplyFullscreen(animate);
+    }
+
+    void StartOpen()
+    {
+        int ms = Math.Max(0, _s.HoverDelayMs);
+        if (ms == 0) { SetOpen(true); return; }
+        _openDelay.Interval = TimeSpan.FromMilliseconds(ms);
+        _openDelay.Start();
     }
 
     void StartClose()
@@ -200,6 +248,11 @@ public partial class NotchWindow : Window
     {
         if (_open == open) return;
         _open = open;
+        if (!open && _view == View.Mixer)
+        {
+            _view = View.Player;
+            StopMixer();
+        }
         ApplyLayout(true);
         UpdateProgress();
     }
@@ -211,14 +264,42 @@ public partial class NotchWindow : Window
         ApplyFullscreen(true);
     }
 
+    void OnWheel(object sender, MouseWheelEventArgs e)
+    {
+        e.Handled = true;
+        if (_view == View.Mixer) return; // the sound list scrolls / has its own sliders
+        if ((DateTime.Now - _lastWheel).TotalMilliseconds < 150) return; // touchpads send bursts
+        _lastWheel = DateTime.Now;
+        // Wheel up goes toward the first source, wheel down toward the last; it stops at both ends.
+        if (_media.Step(e.Delta > 0 ? -1 : 1)) Pulse();
+    }
+
+    /// <summary>A quick fade on the artwork so a switch is noticeable.</summary>
+    void Pulse()
+    {
+        var a = new DoubleAnimation(0.25, 1, TimeSpan.FromMilliseconds(260)) { EasingFunction = CloseEase };
+        CThumb.BeginAnimation(OpacityProperty, a);
+        EThumb.BeginAnimation(OpacityProperty, a);
+    }
+
+    bool BadgeShown => _s.ShowSourceCount && _s.Shape != NotchShape.Mini && _media.Sources.Count >= 2;
+
     /// <summary>Size, corners and which content is visible, for the current shape and state.</summary>
     void ApplyLayout(bool animate)
     {
         var m = M;
         bool media = _media.HasMedia;
+        bool mixer = _open && _view == View.Mixer;
 
         double w, h, r;
-        if (_open)
+        if (mixer)
+        {
+            int rows = Math.Clamp(_rows.Count, 1, MixerMaxRows);
+            w = m.OpenW;
+            h = m.ExpandedPad.Top + 32 + rows * MixerRowH + 14;
+            r = m.OpenRadius;
+        }
+        else if (_open)
         {
             w = media ? m.OpenW : m.ClockW;
             h = media ? m.OpenH : m.ClockH;
@@ -226,7 +307,7 @@ public partial class NotchWindow : Window
         }
         else
         {
-            w = media ? m.WMedia : m.W;
+            w = (media ? m.WMedia : m.W) + (BadgeShown ? BadgeExtra : 0);
             h = m.H;
             r = m.Radius;
         }
@@ -244,6 +325,8 @@ public partial class NotchWindow : Window
         CDot.Visibility = media && mini ? Visibility.Visible : Visibility.Collapsed;
         CEq.Visibility = media && _s.Shape == NotchShape.Attached ? Visibility.Visible : Visibility.Collapsed;
         CTitle.Visibility = media && glass ? Visibility.Visible : Visibility.Collapsed;
+        CBadge.Visibility = BadgeShown ? Visibility.Visible : Visibility.Collapsed;
+        CBadgeText.Text = ClockFormat.Digits(_media.Sources.Count.ToString(), _s);
         if (media && glass)
         {
             Grid.SetColumn(CTime, 2);
@@ -255,11 +338,14 @@ public partial class NotchWindow : Window
             CTime.HorizontalAlignment = HorizontalAlignment.Center;
         }
 
-        // cross-fade small <-> big content
+        // cross-fade between small, player, clock and sound list
         int fade = animate ? 160 : 0;
+        int inDelay = _open ? 140 : 0;
         Fade(Collapsed, _open ? 0 : 1, fade, _open ? 0 : 120);
-        Fade(ExpMedia, _open && media ? 1 : 0, fade, _open ? 140 : 0);
-        Fade(ExpClock, _open && !media ? 1 : 0, fade, _open ? 140 : 0);
+        Fade(ExpMedia, _open && !mixer && media ? 1 : 0, fade, inDelay);
+        Fade(ExpClock, _open && !mixer && !media ? 1 : 0, fade, inDelay);
+        Fade(BtnSoundsClock, _open && !mixer && !media ? 1 : 0, fade, inDelay);
+        Fade(ExpMixer, mixer ? 1 : 0, fade, inDelay);
 
         UpdateEq();
     }
@@ -315,37 +401,88 @@ public partial class NotchWindow : Window
 
     void UpdateMediaContent()
     {
-        if (!_media.HasMedia) return;
+        var c = _media.Current;
+        if (c == null || c.Title.Length == 0) return;
 
-        var thumb = _media.Thumbnail;
+        var thumb = c.Thumbnail;
         _thumbBrush.ImageSource = thumb;
         CThumb.Background = thumb != null ? _thumbBrush : (Brush)FindResource("Accent");
         EThumbImg.Source = thumb;
 
-        CTitle.Text = _media.Title;
-        ETitle.Text = _media.Title;
-        ESub.Text = string.IsNullOrWhiteSpace(_media.Artist) ? _media.Source : $"{_media.Artist} · {_media.Source}";
+        CTitle.Text = c.Title;
+        ETitle.Text = c.Title;
+        ESub.Text = string.IsNullOrWhiteSpace(c.Artist) ? c.AppName : $"{c.Artist} · {c.AppName}";
 
-        IcoPause.Visibility = _media.IsPlaying ? Visibility.Visible : Visibility.Collapsed;
-        IcoPlay.Visibility = _media.IsPlaying ? Visibility.Collapsed : Visibility.Visible;
-        BtnPrev.IsEnabled = _media.CanPrevious;
-        BtnNext.IsEnabled = _media.CanNext;
-        CDot.Opacity = _media.IsPlaying ? 1 : 0.4;
+        IcoPause.Visibility = c.IsPlaying ? Visibility.Visible : Visibility.Collapsed;
+        IcoPlay.Visibility = c.IsPlaying ? Visibility.Collapsed : Visibility.Visible;
+        BtnPrev.IsEnabled = c.CanPrevious;
+        BtnNext.IsEnabled = c.CanNext;
+        CDot.Opacity = c.IsPlaying ? 1 : 0.4;
 
-        ProgressRow.Visibility = _media.Duration > TimeSpan.Zero ? Visibility.Visible : Visibility.Hidden;
+        ProgressRow.Visibility = c.Duration > TimeSpan.Zero ? Visibility.Visible : Visibility.Hidden;
+        RebuildChips();
         UpdateProgress();
+    }
+
+    /// <summary>One small pill per source; only when there is more than one.</summary>
+    void RebuildChips()
+    {
+        SourceChips.Children.Clear();
+        var list = _media.Sources;
+        if (list.Count < 2) return;
+        foreach (var src in list)
+        {
+            bool on = src == _media.Current;
+            var thumb = new Ellipse { Width = 16, Height = 16, Margin = new Thickness(0, 0, 6, 0) };
+            if (src.Thumbnail != null) thumb.Fill = new ImageBrush(src.Thumbnail) { Stretch = Stretch.UniformToFill };
+            else thumb.SetResourceReference(Shape.FillProperty, "Accent");
+
+            var dot = new Ellipse { Width = 6, Height = 6, Margin = new Thickness(0, 0, 6, 0), Opacity = src.IsPlaying ? 1 : 0.35 };
+            dot.SetResourceReference(Shape.FillProperty, "Accent");
+
+            var text = new TextBlock
+            {
+                Text = src.Title,
+                MaxWidth = 92,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            text.SetResourceReference(TextBlock.ForegroundProperty, on ? "NotchFg" : "NotchSub");
+
+            var content = new StackPanel { Orientation = Orientation.Horizontal };
+            content.Children.Add(thumb);
+            content.Children.Add(dot);
+            content.Children.Add(text);
+
+            var chip = new Button
+            {
+                Style = (Style)FindResource("Pill"),
+                Content = content,
+                Margin = new Thickness(0, 0, 6, 0),
+                ToolTip = $"{src.Title} — {src.AppName}",
+            };
+            if (on)
+            {
+                chip.SetResourceReference(BackgroundProperty, "NotchHover");
+                chip.BorderBrush = Brushes.Transparent;
+            }
+            var target = src;
+            chip.Click += (_, _) => { _media.Select(target); Pulse(); };
+            SourceChips.Children.Add(chip);
+        }
     }
 
     void UpdateProgress()
     {
-        if (!_open || !_media.HasMedia || _media.Duration <= TimeSpan.Zero) return;
-        var pos = _media.Position;
-        double f = Math.Clamp(pos.TotalSeconds / _media.Duration.TotalSeconds, 0, 1);
+        var c = _media.Current;
+        if (!_open || c == null || c.Title.Length == 0 || c.Duration <= TimeSpan.Zero) return;
+        var pos = c.Position;
+        double f = Math.Clamp(pos.TotalSeconds / c.Duration.TotalSeconds, 0, 1);
         double trackW = Track.ActualWidth;
         if (trackW <= 0) trackW = M.OpenW - M.ExpandedPad.Left - M.ExpandedPad.Right - 90;
         TrackFill.Width = trackW * f;
         PCur.Text = ClockFormat.Duration(pos, _s);
-        PEnd.Text = ClockFormat.Duration(_media.Duration, _s);
+        PEnd.Text = ClockFormat.Duration(c.Duration, _s);
     }
 
     /// <summary>Little sound bars. Only animate while they are actually on screen (and at a low frame rate).</summary>
@@ -376,6 +513,185 @@ public partial class NotchWindow : Window
                 st.ScaleY = 0.35;
             }
             i++;
+        }
+    }
+
+    // ------------------------------------------------------------------ sound list (per-program volume)
+
+    sealed class MixerRow
+    {
+        public required string Key;
+        public required AppAudio App;
+        public required Grid Root;
+        public required Slider Slider;
+        public required TextBlock Pct;
+        public required Border Level;
+        public required Path MuteIcon;
+    }
+
+    const string SpeakerIcon = "M4,9 V15 H8 L13,19 V5 L8,9 Z M16.5,12 A4.5,4.5 0 0 0 14,8 V16 A4.5,4.5 0 0 0 16.5,12 Z";
+    const string MutedIcon = "M4,9 V15 H8 L13,19 V5 L8,9 Z M16.6,12 L19.3,9.3 L17.9,7.9 L15.2,10.6 L12.5,7.9 L11.1,9.3 L13.8,12 L11.1,14.7 L12.5,16.1 L15.2,13.4 L17.9,16.1 L19.3,14.7 Z";
+
+    void ShowMixer(bool show)
+    {
+        if (show)
+        {
+            _view = View.Mixer;
+            _mixer ??= new AudioMixer();
+            ReloadMixer();
+            _meterTick.Start();
+            _mixerReload.Start();
+        }
+        else
+        {
+            _view = View.Player;
+            StopMixer();
+        }
+        ApplyLayout(true);
+    }
+
+    void StopMixer()
+    {
+        _meterTick.Stop();
+        _mixerReload.Stop();
+        MixerRows.Children.Clear();
+        _rows.Clear();
+        _mixer?.Dispose();
+        _mixer = null;
+        Dispatcher.BeginInvoke(Native.TrimMemory, DispatcherPriority.ApplicationIdle);
+    }
+
+    void ReloadMixer()
+    {
+        if (_mixer == null) return;
+        var keep = new HashSet<string>(_media.Sources.Select(s => s.ProcessName), StringComparer.OrdinalIgnoreCase);
+        var apps = _mixer.Read(keep);
+
+        bool sameSet = apps.Count == _rows.Count && apps.Select(a => a.Key).SequenceEqual(_rows.Select(r => r.Key));
+        if (!sameSet)
+        {
+            MixerRows.Children.Clear();
+            _rows.Clear();
+            foreach (var app in apps) AddRow(app);
+            MixerEmpty.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (_view == View.Mixer && _open) ApplyLayout(true); // height follows the number of programs
+            return;
+        }
+
+        // Same programs: refresh the live objects and pick up changes made elsewhere (e.g. Windows' mixer).
+        _syncingRows = true;
+        for (int i = 0; i < apps.Count; i++)
+        {
+            var row = _rows[i];
+            row.App = apps[i];
+            if (!row.Slider.IsMouseCaptureWithin) row.Slider.Value = Math.Round(apps[i].Volume * 100);
+            row.Pct.Text = ClockFormat.Digits($"{row.Slider.Value:0}%", _s);
+            row.MuteIcon.Data = Geometry.Parse(apps[i].Muted ? MutedIcon : SpeakerIcon);
+        }
+        _syncingRows = false;
+    }
+
+    void AddRow(AppAudio app)
+    {
+        var g = new Grid { Height = MixerRowH };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(42) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
+
+        // icon
+        FrameworkElement icon;
+        if (app.Icon != null)
+        {
+            icon = new Image { Source = app.Icon, Width = 20, Height = 20 };
+        }
+        else
+        {
+            var b = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(6) };
+            b.SetResourceReference(Border.BackgroundProperty, "Accent");
+            b.Child = new TextBlock
+            {
+                Text = app.Name.Length > 0 ? app.Name[..1].ToUpperInvariant() : "?",
+                FontSize = 11, FontWeight = FontWeights.Bold,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x0B, 0x12, 0x20)),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            };
+            icon = b;
+        }
+        icon.HorizontalAlignment = HorizontalAlignment.Left;
+        icon.VerticalAlignment = VerticalAlignment.Center;
+        g.Children.Add(icon);
+
+        // name
+        var name = new TextBlock
+        {
+            Text = app.Name, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), ToolTip = app.Name,
+        };
+        name.SetResourceReference(TextBlock.ForegroundProperty, "NotchFg");
+        Grid.SetColumn(name, 1);
+        g.Children.Add(name);
+
+        // slider + live level bar
+        var sliderBox = new Grid { VerticalAlignment = VerticalAlignment.Center };
+        sliderBox.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        sliderBox.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var slider = new Slider { Style = (Style)FindResource("NotchSlider"), Value = Math.Round(app.Volume * 100) };
+        var level = new Border { Height = 2, CornerRadius = new CornerRadius(1), HorizontalAlignment = HorizontalAlignment.Left, Width = 0, Opacity = 0.85 };
+        level.SetResourceReference(Border.BackgroundProperty, "Accent");
+        Grid.SetRow(level, 1);
+        sliderBox.Children.Add(slider);
+        sliderBox.Children.Add(level);
+        Grid.SetColumn(sliderBox, 2);
+        g.Children.Add(sliderBox);
+
+        // percent
+        var pct = new TextBlock
+        {
+            Text = ClockFormat.Digits($"{slider.Value:0}%", _s), FontSize = 11,
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+        };
+        pct.SetResourceReference(TextBlock.ForegroundProperty, "NotchSub");
+        Grid.SetColumn(pct, 3);
+        g.Children.Add(pct);
+
+        // mute
+        var muteIcon = new Path { Width = 13, Height = 13, Stretch = Stretch.Uniform, Data = Geometry.Parse(app.Muted ? MutedIcon : SpeakerIcon) };
+        muteIcon.SetResourceReference(Shape.FillProperty, "NotchFg");
+        var mute = new Button
+        {
+            Style = (Style)FindResource("IconButton"), Width = 28, Height = 28, Content = muteIcon,
+            ToolTip = "كتم", HorizontalAlignment = HorizontalAlignment.Right,
+        };
+        Grid.SetColumn(mute, 4);
+        g.Children.Add(mute);
+
+        var row = new MixerRow { Key = app.Key, App = app, Root = g, Slider = slider, Pct = pct, Level = level, MuteIcon = muteIcon };
+        slider.ValueChanged += (_, e) =>
+        {
+            row.Pct.Text = ClockFormat.Digits($"{e.NewValue:0}%", _s);
+            if (!_syncingRows) row.App.Volume = (float)(e.NewValue / 100.0);
+        };
+        mute.Click += (_, _) =>
+        {
+            bool m = !row.App.Muted;
+            row.App.Muted = m;
+            row.MuteIcon.Data = Geometry.Parse(m ? MutedIcon : SpeakerIcon);
+        };
+
+        _rows.Add(row);
+        MixerRows.Children.Add(g);
+    }
+
+    void UpdateMeters()
+    {
+        foreach (var row in _rows)
+        {
+            double w = row.Slider.ActualWidth;
+            if (w <= 0) continue;
+            float p = row.App.Muted ? 0 : row.App.Peak;
+            row.Level.Width = Math.Min(w, w * Math.Min(1, p * 1.15) * (row.Slider.Value / 100.0));
         }
     }
 

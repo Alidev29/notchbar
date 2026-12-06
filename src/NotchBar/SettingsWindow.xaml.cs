@@ -29,7 +29,11 @@ public partial class SettingsWindow : Window
         Select(DigitsGroup, _s.ArabicDigits ? "Arabic" : "Latin");
         Select(HourGroup, _s.Use24Hour ? "24" : "12");
         Select(FullscreenGroup, _s.Fullscreen.ToString());
+        Select(DelayGroup, NearestDelay(_s.HoverDelayMs).ToString());
         DateSwitch.IsChecked = _s.ShowDate;
+        TitleSwitch.IsChecked = _s.ClickTitleOpensTab;
+        AutoPauseSwitch.IsChecked = _s.AutoPauseOthers;
+        CountSwitch.IsChecked = _s.ShowSourceCount;
         StartupSwitch.IsChecked = _s.RunAtStartup;
         _loading = false;
 
@@ -39,6 +43,10 @@ public partial class SettingsWindow : Window
         Wire(DigitsGroup, v => _s.ArabicDigits = v == "Arabic");
         Wire(HourGroup, v => _s.Use24Hour = v == "24");
         Wire(FullscreenGroup, v => _s.Fullscreen = Enum.Parse<FullscreenMode>(v));
+        Wire(DelayGroup, v => _s.HoverDelayMs = int.Parse(v));
+        TitleSwitch.Click += (_, _) => { _s.ClickTitleOpensTab = TitleSwitch.IsChecked == true; _s.Commit(); };
+        AutoPauseSwitch.Click += (_, _) => { _s.AutoPauseOthers = AutoPauseSwitch.IsChecked == true; _s.Commit(); };
+        CountSwitch.Click += (_, _) => { _s.ShowSourceCount = CountSwitch.IsChecked == true; _s.Commit(); };
         DateSwitch.Click += (_, _) => { _s.ShowDate = DateSwitch.IsChecked == true; _s.Commit(); };
         StartupSwitch.Click += (_, _) => { _s.RunAtStartup = StartupSwitch.IsChecked == true; _s.Commit(); };
     }
@@ -53,6 +61,14 @@ public partial class SettingsWindow : Window
     {
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd != IntPtr.Zero) Native.SetDarkTitleBar(hwnd, !ThemeManager.IsLight);
+    }
+
+    static int NearestDelay(int ms)
+    {
+        int[] options = { 0, 300, 600, 1000, 1500 };
+        int best = options[0];
+        foreach (int o in options) if (Math.Abs(o - ms) < Math.Abs(best - ms)) best = o;
+        return best;
     }
 
     static void Select(Panel group, string value)

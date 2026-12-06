@@ -4,7 +4,7 @@
         Title="NotchBar"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize"
-        Width="420" Height="160" Top="0"
+        Width="440" Height="300" Top="0"
         FontFamily="Segoe UI Variable Text, Segoe UI"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display">
@@ -77,6 +77,89 @@
             <Setter Property="VerticalAlignment" Value="Bottom"/>
             <Setter Property="RenderTransformOrigin" Value="0.5,1"/>
         </Style>
+        <!-- Volume slider for the sound list -->
+        <Style x:Key="SliderFill" TargetType="RepeatButton">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RepeatButton">
+                        <Border Height="4" CornerRadius="2" Background="{DynamicResource NotchTrackFill}"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SliderEmpty" TargetType="RepeatButton">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RepeatButton">
+                        <Border Background="Transparent"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SliderThumb" TargetType="Thumb">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Ellipse Width="12" Height="12" Fill="{DynamicResource NotchTrackFill}"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="NotchSlider" TargetType="Slider">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Minimum" Value="0"/>
+            <Setter Property="Maximum" Value="100"/>
+            <Setter Property="IsMoveToPointEnabled" Value="True"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Grid Height="16" Background="Transparent">
+                            <Border Height="4" CornerRadius="2" Background="{DynamicResource NotchTrack}" VerticalAlignment="Center"/>
+                            <Track x:Name="PART_Track">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="Slider.DecreaseLarge" Style="{StaticResource SliderFill}"/>
+                                </Track.DecreaseRepeatButton>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="Slider.IncreaseLarge" Style="{StaticResource SliderEmpty}"/>
+                                </Track.IncreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Style="{StaticResource SliderThumb}"/>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Small pill buttons: source chips and the "sounds" button -->
+        <Style x:Key="Pill" TargetType="Button">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{DynamicResource NotchSub}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource NotchTrack}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" CornerRadius="11" Height="22" Padding="4,0,10,0" BorderThickness="1"
+                                Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource NotchHover}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid>
@@ -111,7 +194,13 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
+                        <Border x:Name="CBadge" Grid.Column="3" MinWidth="16" Height="16" CornerRadius="8" Padding="4,0"
+                                Margin="6,0,0,0" VerticalAlignment="Center" Background="{DynamicResource Accent}" Visibility="Collapsed">
+                            <TextBlock x:Name="CBadgeText" FontSize="10" FontWeight="Bold" Foreground="#0B1220"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
                         <Border x:Name="CThumb" Grid.Column="0" Width="16" Height="16" CornerRadius="4" VerticalAlignment="Center">
                             <Border.Background>
                                 <ImageBrush x:Name="CThumbImg" Stretch="UniformToFill"/>
@@ -132,10 +221,11 @@
                     </Grid>
 
                     <!-- ===== Big (expanded) with media ===== -->
-                    <Grid x:Name="ExpMedia" Margin="18,8,18,14" Opacity="0" IsHitTestVisible="False">
+                    <Grid x:Name="ExpMedia" Margin="18,8,18,12" Opacity="0" IsHitTestVisible="False">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
@@ -160,7 +250,7 @@
                             </Border>
                             <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center">
                                 <TextBlock x:Name="ETitle" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource NotchFg}"
-                                           TextTrimming="CharacterEllipsis"/>
+                                           TextTrimming="CharacterEllipsis" Background="Transparent"/>
                                 <TextBlock x:Name="ESub" FontSize="12" Foreground="{DynamicResource NotchSub}"
                                            TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
@@ -197,15 +287,56 @@
                             </Border>
                             <TextBlock x:Name="PEnd" Grid.Column="2" FontSize="11" Foreground="{DynamicResource NotchSub}" VerticalAlignment="Center"/>
                         </Grid>
+
+                        <!-- Sources + sound list button -->
+                        <Border Grid.Row="3" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource NotchTrack}" Margin="0,6,0,0" Padding="0,7,0,0">
+                            <DockPanel LastChildFill="True">
+                                <Button x:Name="BtnSounds" DockPanel.Dock="Right" Style="{StaticResource Pill}" BorderBrush="Transparent" ToolTip="صوت كل برنامج">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Width="12" Height="12" Stretch="Uniform" Margin="4,0,5,0" Fill="{DynamicResource NotchSub}"
+                                              Data="M4,9 V15 H8 L13,19 V5 L8,9 Z M16.5,12 A4.5,4.5 0 0 0 14,8 V16 A4.5,4.5 0 0 0 16.5,12 Z"/>
+                                        <TextBlock Text="الأصوات" FlowDirection="RightToLeft"/>
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel x:Name="SourceChips" Orientation="Horizontal" ClipToBounds="True"/>
+                            </DockPanel>
+                        </Border>
                     </Grid>
 
                     <!-- ===== Big (expanded) without media: just a big clock ===== -->
+                    <Button x:Name="BtnSoundsClock" Style="{StaticResource IconButton}" Width="26" Height="26"
+                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,8,0" ToolTip="صوت كل برنامج"
+                            Opacity="0" IsHitTestVisible="False" Panel.ZIndex="1">
+                        <Path Width="12" Height="12" Stretch="Uniform" Fill="{DynamicResource NotchSub}"
+                              Data="M4,9 V15 H8 L13,19 V5 L8,9 Z M16.5,12 A4.5,4.5 0 0 0 14,8 V16 A4.5,4.5 0 0 0 16.5,12 Z"/>
+                    </Button>
                     <StackPanel x:Name="ExpClock" VerticalAlignment="Center" Opacity="0" IsHitTestVisible="False">
                         <TextBlock x:Name="BigTime" FontSize="28" FontWeight="SemiBold" HorizontalAlignment="Center"
                                    Foreground="{DynamicResource NotchFg}"/>
                         <TextBlock x:Name="BigDate" FontSize="12" HorizontalAlignment="Center" FlowDirection="RightToLeft"
                                    Foreground="{DynamicResource NotchSub}"/>
                     </StackPanel>
+
+                    <!-- ===== Sound list: volume per program ===== -->
+                    <Grid x:Name="ExpMixer" Margin="16,8,16,12" Opacity="0" IsHitTestVisible="False">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <DockPanel Margin="0,0,0,6">
+                            <Button x:Name="BtnMixerBack" DockPanel.Dock="Left" Style="{StaticResource IconButton}" Width="26" Height="26" ToolTip="رجوع">
+                                <Path Style="{StaticResource Icon}" Width="12" Height="12" Data="M15.4,7.4 L14,6 L8,12 L14,18 L15.4,16.6 L10.8,12 Z"/>
+                            </Button>
+                            <TextBlock Text="الأصوات" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource NotchFg}"
+                                       VerticalAlignment="Center" HorizontalAlignment="Right" FlowDirection="RightToLeft"/>
+                        </DockPanel>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False">
+                            <StackPanel x:Name="MixerRows"/>
+                        </ScrollViewer>
+                        <TextBlock x:Name="MixerEmpty" Grid.Row="1" Text="لا يوجد برنامج يشغّل صوتاً الآن" FontSize="12"
+                                   Foreground="{DynamicResource NotchSub}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   FlowDirection="RightToLeft" Visibility="Collapsed"/>
+                    </Grid>
                 </Grid>
             </Border>
         </Grid>

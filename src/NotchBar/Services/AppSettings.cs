@@ -21,6 +21,15 @@ public sealed class AppSettings
     public FullscreenMode Fullscreen { get; set; } = FullscreenMode.Peek;
     public bool RunAtStartup { get; set; } = true;
 
+    /// <summary>How long the mouse must rest on the notch before it grows (milliseconds).</summary>
+    public int HoverDelayMs { get; set; } = 300;
+    /// <summary>Clicking the media title brings its tab / app to the front.</summary>
+    public bool ClickTitleOpensTab { get; set; } = true;
+    /// <summary>When one source starts playing, pause the others.</summary>
+    public bool AutoPauseOthers { get; set; }
+    /// <summary>Show how many sources are playing on the small notch.</summary>
+    public bool ShowSourceCount { get; set; }
+
     /// <summary>Raised after any change, so the notch can redraw itself.</summary>
     [JsonIgnore] public Action? Changed;
 

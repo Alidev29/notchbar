@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NotchBar — أكثر من مصدر صوت</title>
+<style>
+:root{--g50:#f9fafb;--g100:#f3f4f6;--g200:#e5e7eb;--g300:#d1d5db;--g400:#9ca3af;--g500:#6b7280;--g600:#4b5563;--g700:#374151;--g800:#1f2937;--g900:#111827;
+  --accent:#60a5fa;--ease:cubic-bezier(.32,.72,0,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Segoe UI Variable Text","Segoe UI",Tahoma,system-ui,sans-serif;background:var(--g100);color:var(--g900);line-height:1.6}
+.wrap{max-width:980px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:24px;font-weight:600;letter-spacing:-.01em}
+.lead{color:var(--g500);font-size:15px;margin-top:4px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin:20px 0}
+.step{background:#fff;border:1px solid var(--g200);border-radius:12px;padding:12px 14px;font-size:13px;color:var(--g600)}
+.step b{display:block;color:var(--g900);font-size:14px;margin-bottom:2px}
+.step .n{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--g900);color:#fff;font-size:11px;margin-inline-end:6px}
+
+/* stage */
+.stage{position:relative;height:430px;border-radius:16px;overflow:hidden;border:1px solid var(--g200);
+  background:radial-gradient(120% 90% at 70% 110%,#1d4ed8 0%,transparent 55%),radial-gradient(80% 80% at 10% 0%,#93c5fd 0%,transparent 60%),linear-gradient(160deg,#dbeafe,#60a5fa 60%,#1e3a8a)}
+.browser{position:absolute;inset:96px 60px 0 60px;background:#fff;border-radius:8px 8px 0 0;box-shadow:0 10px 30px rgba(30,58,138,.25);direction:ltr;overflow:hidden;transition:box-shadow .3s}
+.browser.flash{box-shadow:0 0 0 3px var(--accent),0 10px 30px rgba(30,58,138,.25)}
+.bbar{display:flex;align-items:flex-end;gap:2px;height:38px;padding:0 10px;background:var(--g200)}
+.bname{font-size:11px;font-weight:600;color:var(--g600);align-self:center;margin-right:10px;min-width:48px}
+.tab{height:30px;padding:0 12px;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--g600);border-radius:8px 8px 0 0;max-width:210px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background-color .2s}
+.tab.on{background:#fff;color:var(--g900)}
+.tab i{width:12px;height:12px;border-radius:3px;flex:none}
+.bbody{padding:18px 22px}
+.bbody .ln{height:8px;border-radius:4px;background:var(--g100);margin-bottom:10px}
+.vid{width:46%;aspect-ratio:16/9;border-radius:6px;margin-bottom:12px;transition:background .3s}
+.toast{position:absolute;bottom:16px;left:50%;transform:translate(-50%,20px);opacity:0;background:rgba(17,24,39,.92);color:#fff;font-size:13px;padding:8px 14px;border-radius:10px;transition:all .3s var(--ease);pointer-events:none;white-space:nowrap}
+.toast.show{transform:translate(-50%,0);opacity:1}
+
+/* notch */
+.notch{position:absolute;top:0;left:50%;transform:translateX(-50%);direction:ltr;color:#f9fafb;background:#000;border-radius:0 0 14px 14px;
+  width:196px;height:26px;transition:width .4s var(--ease),height .4s var(--ease),border-radius .4s var(--ease);font-feature-settings:"tnum";z-index:10;user-select:none}
+.notch::before,.notch::after{content:"";position:absolute;top:0;width:10px;height:10px;pointer-events:none}
+.notch::before{left:-10px;background:radial-gradient(circle at 0 100%,transparent 9.5px,#000 10px)}
+.notch::after{right:-10px;background:radial-gradient(circle at 100% 100%,transparent 9.5px,#000 10px)}
+.clip{position:absolute;inset:0;overflow:hidden;border-radius:inherit}
+.notch.open{width:390px;height:170px;border-radius:0 0 22px 22px}
+.notch.open.mixer{height:172px}
+.layer{position:absolute;inset:0;transition:opacity .18s}
+.c{display:flex;align-items:center;justify-content:space-between;padding:0 10px;font-size:13px}
+.e,.m{opacity:0;pointer-events:none;padding:8px 18px 12px;display:flex;flex-direction:column;gap:8px}
+.notch.open .c{opacity:0;pointer-events:none}
+.notch.open:not(.mixer) .e{opacity:1;pointer-events:auto;transition-delay:.12s}
+.notch.open.mixer .m{opacity:1;pointer-events:auto;transition-delay:.12s}
+.time{font-weight:600}
+.thumb{flex:none;border-radius:4px;position:relative;overflow:hidden;transition:background .3s}
+.thumb::after{content:"";position:absolute;inset:0;background:radial-gradient(60% 60% at 30% 25%,rgba(255,255,255,.4),transparent 60%)}
+.cl{display:flex;align-items:center;gap:8px}
+.badge{min-width:16px;height:16px;border-radius:8px;background:var(--accent);color:#0b1220;font-size:10px;font-weight:700;display:grid;place-items:center;padding:0 4px}
+.eq{display:flex;align-items:flex-end;gap:2px;height:12px}
+.eq i{width:2.5px;border-radius:2px;background:var(--accent);animation:eq 1s ease-in-out infinite}
+.eq i:nth-child(2){animation-delay:-.4s}.eq i:nth-child(3){animation-delay:-.7s}.eq i:nth-child(4){animation-delay:-.2s}
+@keyframes eq{0%,100%{height:30%}50%{height:100%}}
+.paused .eq i{animation-play-state:paused;height:30%}
+.slide{animation:slide .35s var(--ease)}
+@keyframes slide{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
+
+.top{display:flex;justify-content:space-between;font-size:12px;color:var(--g400)}
+.top .time{color:#f9fafb;font-size:13px}
+.mid{display:flex;align-items:center;gap:12px}
+.mid .thumb{width:44px;height:44px;border-radius:8px}
+.meta{flex:1;min-width:0}
+.title{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;display:flex;align-items:center;gap:4px;border-radius:4px}
+.title:hover{text-decoration:underline;text-underline-offset:3px}
+.title .go{opacity:0;font-size:12px;color:var(--g400);transition:opacity .15s}
+.title:hover .go{opacity:1}
+.sub{font-size:12px;color:var(--g400)}
+.ctrls{display:flex;align-items:center;gap:2px}
+.ctrls button,.ibtn{border:0;background:transparent;color:#f9fafb;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;cursor:pointer;transition:background-color .15s}
+.ctrls button:hover,.ibtn:hover{background:rgba(255,255,255,.1)}
+.ctrls button.pp{width:34px;height:34px;background:#f9fafb;color:var(--g900);margin:0 2px}
+svg{width:15px;height:15px;fill:currentColor}
+.prog{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--g400)}
+.track{flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.15);position:relative}
+.fill{position:absolute;inset:0 auto 0 0;border-radius:2px;background:#f9fafb}
+.srcs{display:flex;align-items:center;gap:6px;border-top:1px solid rgba(255,255,255,.08);padding-top:8px}
+.chip{white-space:nowrap;display:flex;align-items:center;gap:6px;font:inherit;font-size:11.5px;color:var(--g400);background:transparent;border:1px solid rgba(255,255,255,.1);border-radius:999px;padding:3px 10px 3px 4px;cursor:pointer;transition:all .15s}
+.chip .thumb{width:16px;height:16px;border-radius:50%}
+.chip.on{background:rgba(255,255,255,.12);color:#f9fafb;border-color:transparent}
+.chip .pl{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.chip:not(.playing) .pl{background:var(--g500)}
+.srcs .sp{flex:1}
+.mixbtn{display:flex;align-items:center;gap:4px;font:inherit;font-size:11.5px;color:var(--g300);background:transparent;border:0;border-radius:6px;padding:3px 8px;cursor:pointer}
+.mixbtn:hover{background:rgba(255,255,255,.1)}
+
+/* mixer */
+.mh{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600}
+.row{display:grid;grid-template-columns:22px 70px 1fr 34px 26px 92px;align-items:center;gap:8px;font-size:12px}
+.app{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;font-size:11px;font-weight:700;color:#fff}
+.nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#f9fafb}
+.nm small{display:block;color:var(--g500);font-size:10px;line-height:1.1}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:2px;background:linear-gradient(to right,#f9fafb var(--v,50%),rgba(255,255,255,.15) var(--v,50%));outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:#f9fafb;cursor:pointer}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:#f9fafb}
+.pct{color:var(--g400);font-size:11px;text-align:left}
+.mute{width:26px;height:26px}
+.mute.on{color:#fb7185}
+.dev{font:inherit;font-size:11px;color:var(--g300);background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:6px;padding:3px 4px;cursor:pointer;direction:rtl}
+.lvl{height:2px;border-radius:1px;background:var(--accent);opacity:.8;transition:width .15s}
+
+/* explain + settings */
+.explain{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:20px}
+.card{background:#fff;border:1px solid var(--g200);border-radius:12px;padding:16px}
+.card h3{font-size:15px;font-weight:600;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.card p,.card li{font-size:13.5px;color:var(--g600)}
+.card ul{padding-inline-start:18px;margin-top:4px}
+.tag{white-space:nowrap;font-size:11px;font-weight:600;border-radius:999px;padding:1px 8px}
+.t-ok{background:#d1fae5;color:#065f46}.t-warn{background:#fef3c7;color:#92400e}.t-no{background:#fee2e2;color:#991b1b}
+.set{background:#202020;border-radius:12px;padding:16px;margin-top:20px;color:#f3f4f6}
+.set h3{font-size:14px;font-weight:600;margin-bottom:10px}
+.srow{display:flex;align-items:center;justify-content:space-between;gap:16px;background:#2b2b2b;border:1px solid #1d1d1d;border-radius:6px;padding:12px 16px;margin-bottom:4px}
+.srow .st{font-size:14px}.srow .d{font-size:12px;color:#a3a3a3}
+.new{font-size:10px;font-weight:700;background:var(--accent);color:#0b1220;border-radius:4px;padding:1px 6px;margin-inline-start:6px;vertical-align:middle}
+.sw{position:relative;width:40px;height:20px;border-radius:10px;border:1px solid #cfcfcf;cursor:pointer;flex:none;background:transparent}
+.sw::after{content:"";position:absolute;top:3px;right:3px;width:12px;height:12px;border-radius:50%;background:#cfcfcf;transition:right .18s}
+.sw.on{background:var(--accent);border-color:var(--accent)}.sw.on::after{right:23px;background:#111}
+h2{font-size:18px;font-weight:600;margin:32px 0 4px}
+.note{font-size:13px;color:var(--g500)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>أكثر من مصدر صوت — كيف سيعمل</h1>
+  <p class="lead">نموذج تفاعلي. المثال: يوتيوب في Chrome + ساوندكلاود في Edge + لعبة، كلها تشغّل صوتاً في نفس الوقت.</p>
+
+  <div class="steps">
+    <div class="step"><b><span class="n">1</span>حرّك عجلة الماوس</b>فوق النوتش الصغير: ينتقل بين المصادر بدون أن يكبر. الرقم <b style="display:inline">2</b> يعني أن هناك مصدرين.</div>
+    <div class="step"><b><span class="n">2</span>مرّر الماوس ليكبر</b>واضغط على اسم مصدر في الأسفل لتتحكم به.</div>
+    <div class="step"><b><span class="n">3</span>اضغط على اسم المقطع</b>ينقلك إلى نفس التبويب المفتوح في المتصفح.</div>
+    <div class="step"><b><span class="n">4</span>اضغط 🔊 الأصوات</b>لتغيير صوت كل برنامج وكتمه واختيار سماعته.</div>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="browser" id="browser">
+      <div class="bbar"><span class="bname" id="bname">Chrome</span><div id="tabs" style="display:flex;gap:2px;align-items:flex-end"></div></div>
+      <div class="bbody"><div class="vid" id="vid"></div><div class="ln" style="width:60%"></div><div class="ln" style="width:42%"></div><div class="ln" style="width:52%"></div></div>
+    </div>
+    <div class="toast" id="toast"></div>
+
+    <div class="notch" id="notch">
+      <div class="clip">
+        <!-- collapsed -->
+        <div class="layer c" id="cl">
+          <span class="thumb" id="cThumb" style="width:16px;height:16px"></span>
+          <span class="time t"></span>
+          <span class="cl"><span class="eq"><i></i><i></i><i></i><i></i></span><span class="badge" id="badge">2</span></span>
+        </div>
+        <!-- expanded: player -->
+        <div class="layer e">
+          <div class="top"><span class="time t"></span><span id="date" style="direction:rtl"></span></div>
+          <div class="mid" id="mid">
+            <span class="thumb" id="eThumb"></span>
+            <div class="meta">
+              <div class="title" id="title" title="اضغط للانتقال إلى التبويب"><span id="ttxt"></span><span class="go">↗</span></div>
+              <div class="sub" id="sub"></div>
+            </div>
+            <div class="ctrls">
+              <button title="السابق"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM9.5 12 18 6v12z"/></svg></button>
+              <button class="pp" id="pp"><svg viewBox="0 0 24 24"><path id="ppPath" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+              <button title="التالي"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
+            </div>
+          </div>
+          <div class="prog"><span id="cur"></span><div class="track"><div class="fill" id="fill"></div></div><span id="dur"></span></div>
+          <div class="srcs" id="srcs"><span class="sp"></span>
+            <button class="mixbtn" id="toMixer"><svg viewBox="0 0 24 24" style="width:13px;height:13px"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg>الأصوات</button>
+          </div>
+        </div>
+        <!-- expanded: mixer -->
+        <div class="layer m">
+          <div class="mh"><span>🔊 الأصوات</span><button class="ibtn" id="back" title="رجوع"><svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg></button></div>
+          <div id="mix" style="display:flex;flex-direction:column;gap:8px"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h2>الإجابة على ملاحظاتك</h2>
+  <div class="explain">
+    <div class="card">
+      <h3>الضغط على اسم المقطع ← التبويب <span class="tag t-ok">ممكن</span></h3>
+      <p>ويندوز لا يعطي رابط المقطع، لكن يمكن للنوتش أن:</p>
+      <ul>
+        <li>يُظهر نافذة المتصفح الذي يشغّل المقطع.</li>
+        <li>يبحث بين التبويبات المفتوحة عن التبويب الذي عنوانه هو اسم المقطع، ويفتحه.</li>
+      </ul>
+      <p style="margin-top:6px">يعمل البحث فقط لحظة الضغط، فلا يستهلك شيئاً في باقي الوقت. ويكون خياراً في الإعدادات.</p>
+    </div>
+    <div class="card">
+      <h3>إضافة AudioPick في Chrome <span class="tag t-warn">غير ممكن مباشرة</span></h3>
+      <ul>
+        <li>إضافات Chrome مغلقة على البرامج الخارجية، إلا إذا صمّمها صاحبها للتواصل معها. لذلك لا يستطيع النوتش أن يأمرها أو يقرأ اختياراتها.</li>
+        <li>لكنها <b>تعمل معه بدون أي تعارض</b>: AudioPick توجّه كل تبويب، والنوتش يتحكم بالصوت العام لـ Chrome كاملاً.</li>
+        <li>لاحقاً، إن أردت التحكم بكل تبويب من النوتش نفسه، يمكن أن نصنع إضافة صغيرة خاصة بـ NotchBar. لكنها خطوة أكبر.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>حدود يجب معرفتها <span class="tag t-no">قيود ويندوز</span></h3>
+      <ul>
+        <li>مقطعان <b>في نفس المتصفح</b>: غالباً يُظهر المتصفح لويندوز واحداً فقط.</li>
+        <li>مستوى الصوت والسماعة <b>لكل برنامج</b>، وليس لكل تبويب.</li>
+        <li>اللعبة تظهر في «الأصوات» فقط، بدون تشغيل أو إيقاف.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="set">
+    <h3>إضافات في نافذة الإعدادات</h3>
+    <div class="srow"><div><div class="st">الضغط على اسم المقطع <span class="new">جديد</span></div><div class="d">ينقلك إلى التبويب أو التطبيق الذي يشغّله</div></div><button class="sw on"></button></div>
+    <div class="srow"><div><div class="st">إيقاف المقطع الآخر تلقائياً <span class="new">جديد</span></div><div class="d">عندما يبدأ مقطع، يتوقف الذي كان يشتغل (للمقاطع فقط، ليس للألعاب)</div></div><button class="sw"></button></div>
+  </div>
+  <p class="note" style="margin-top:12px">الأسماء والصور والأصوات هنا للتوضيح فقط.</p>
+</div>
+
+<script>
+const sources=[
+  {app:'Chrome',site:'YouTube',title:'Lofi Study Mix – 1 Hour',artist:'Lofi Girl',grad:'linear-gradient(135deg,#f43f5e,#f59e0b)',playing:true,pos:724,dur:3510,tabs:['Gmail','Lofi Study Mix – 1 Hour - YouTube','Google Docs'],tab:1,fav:['#ef4444','#ef4444','#3b82f6']},
+  {app:'Edge',site:'SoundCloud',title:'Night Drive',artist:'Synthwave Radio',grad:'linear-gradient(135deg,#8b5cf6,#06b6d4)',playing:true,pos:95,dur:241,tabs:['Outlook','Night Drive by Synthwave Radio | SoundCloud'],tab:1,fav:['#0ea5e9','#f97316']}
+];
+const apps=[
+  {name:'Chrome',sub:'YouTube',col:'#ef4444',ch:'C',vol:70,mute:false,dev:'h'},
+  {name:'Edge',sub:'SoundCloud',col:'#0ea5e9',ch:'E',vol:40,mute:false,dev:'l'},
+  {name:'لعبة',sub:'صوت فقط',col:'#10b981',ch:'🎮',vol:85,mute:false,dev:'h'}
+];
+let cur=0,mixer=false,openT,closeT;
+const $=id=>document.getElementById(id);
+const notch=$('notch');
+const mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+
+function renderChips(){
+  const box=$('srcs');box.querySelectorAll('.chip').forEach(c=>c.remove());
+  sources.forEach((s,i)=>{const b=document.createElement('button');b.className='chip'+(i===cur?' on':'')+(s.playing?' playing':'');
+    b.innerHTML=`<span class="thumb" style="background:${s.grad}"></span><span class="pl"></span>${s.site}`;
+    b.onclick=()=>select(i);box.insertBefore(b,box.querySelector('.sp'));});
+}
+function renderBrowser(s){
+  $('bname').textContent=s.app;
+  $('tabs').innerHTML=s.tabs.map((t,i)=>`<div class="tab${i===s.tab?' on':''}"><i style="background:${s.fav[i]}"></i>${t}</div>`).join('');
+  $('vid').style.background=s.grad;
+}
+function render(anim){
+  const s=sources[cur];
+  $('cThumb').style.background=$('eThumb').style.background=s.grad;
+  $('ttxt').textContent=s.title;$('sub').textContent=s.artist+' · '+s.site+' · '+s.app;
+  $('ppPath').setAttribute('d',s.playing?'M7 5h4v14H7zM13 5h4v14h-4z':'M8 5v14l11-7z');
+  notch.classList.toggle('paused',!s.playing);
+  $('cur').textContent=mmss(s.pos);$('dur').textContent=mmss(s.dur);$('fill').style.width=(s.pos/s.dur*100)+'%';
+  $('badge').textContent=sources.length;
+  renderChips();
+  if(anim){['cThumb','mid'].forEach(id=>{const e=$(id);e.classList.remove('slide');void e.offsetWidth;e.classList.add('slide')})}
+}
+function select(i){if(i===cur)return;cur=(i+sources.length)%sources.length;render(true)}
+function clock(){const n=new Date();document.querySelectorAll('.t').forEach(e=>e.textContent=(n.getHours()%12||12)+':'+String(n.getMinutes()).padStart(2,'0'));
+  $('date').textContent=new Intl.DateTimeFormat('ar-u-ca-gregory-nu-latn',{weekday:'long',day:'numeric',month:'long'}).format(n)}
+
+/* mixer */
+function renderMixer(){
+  $('mix').innerHTML='';
+  apps.forEach((a,i)=>{const r=document.createElement('div');r.className='row';
+    r.innerHTML=`<span class="app" style="background:${a.col}">${a.ch}</span>
+      <span class="nm">${a.name}<small>${a.sub}</small></span>
+      <div><input type="range" min="0" max="100" value="${a.vol}" style="--v:${a.vol}%"><div class="lvl" style="width:40%"></div></div>
+      <span class="pct">${a.vol}%</span>
+      <button class="ibtn mute${a.mute?' on':''}" title="كتم"><svg viewBox="0 0 24 24"><path d="${a.mute?'M4 9v6h4l5 4V5L8 9H4zm12.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4z':'M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z'}"/></svg></button>
+      <select class="dev"><option value="h"${a.dev==='h'?' selected':''}>🎧 السماعة</option><option value="l"${a.dev==='l'?' selected':''}>💻 اللابتوب</option></select>`;
+    const rg=r.querySelector('input');rg.oninput=()=>{a.vol=+rg.value;rg.style.setProperty('--v',a.vol+'%');r.querySelector('.pct').textContent=a.vol+'%'};
+    r.querySelector('.mute').onclick=()=>{a.mute=!a.mute;renderMixer()};
+    r.querySelector('.dev').onchange=e=>{a.dev=e.target.value;toast(`${a.name} ← ${a.dev==='h'?'السماعة':'سماعات اللابتوب'}`)};
+    $('mix').appendChild(r);});
+}
+setInterval(()=>{document.querySelectorAll('.lvl').forEach((l,i)=>{const a=apps[i];l.style.width=(a.mute?0:Math.max(5,a.vol*(0.4+Math.random()*0.6)))+'%'})},180);
+
+/* hover / wheel */
+notch.addEventListener('mouseenter',()=>{clearTimeout(closeT);openT=setTimeout(()=>notch.classList.add('open'),120)});
+notch.addEventListener('mouseleave',()=>{clearTimeout(openT);closeT=setTimeout(()=>{notch.classList.remove('open','mixer');mixer=false},400)});
+notch.addEventListener('wheel',e=>{e.preventDefault();select(cur+(e.deltaY>0?1:-1))},{passive:false});
+$('pp').onclick=()=>{sources[cur].playing=!sources[cur].playing;render()};
+$('toMixer').onclick=()=>{mixer=true;notch.classList.add('mixer');renderMixer()};
+$('back').onclick=()=>{mixer=false;notch.classList.remove('mixer')};
+$('title').onclick=()=>{const s=sources[cur];renderBrowser(s);const b=$('browser');b.classList.add('flash');setTimeout(()=>b.classList.remove('flash'),900);
+  toast(`تم فتح تبويب ${s.site} في ${s.app}`)};
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),1800)}
+
+setInterval(()=>{sources.forEach(s=>{if(s.playing&&s.pos<s.dur)s.pos++});const s=sources[cur];$('cur').textContent=mmss(s.pos);$('fill').style.width=(s.pos/s.dur*100)+'%';clock()},1000);
+renderBrowser({app:'Chrome',tabs:['Gmail','Google Docs'],tab:1,fav:['#ef4444','#3b82f6'],grad:'#e5e7eb'});
+render();clock();
+</script>
+</body>
+</html>

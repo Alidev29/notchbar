@@ -39,7 +39,7 @@ public sealed class App : Application
         ThemeManager.Apply(Settings);
         AutoStart.Apply(Settings.RunAtStartup);
 
-        Media = new MediaService(Dispatcher);
+        Media = new MediaService(Dispatcher) { AutoPauseOthers = Settings.AutoPauseOthers };
         _notch = new NotchWindow(Settings, Media);
         _notch.Show();
 
@@ -47,6 +47,7 @@ public sealed class App : Application
         {
             ThemeManager.Apply(Settings);
             AutoStart.Apply(Settings.RunAtStartup);
+            Media.AutoPauseOthers = Settings.AutoPauseOthers;
             _notch.ApplySettings();
             _settingsWindow?.ApplyTitleBar();
         };
