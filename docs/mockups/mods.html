@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NotchBar — شكل الإضافات</title>
+<style>
+:root{--g50:#f9fafb;--g100:#f3f4f6;--g200:#e5e7eb;--g300:#d1d5db;--g400:#9ca3af;--g500:#6b7280;--g600:#4b5563;--g700:#374151;--g800:#1f2937;--g900:#111827;
+  --accent:#60a5fa;--ease:cubic-bezier(.32,.72,0,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Segoe UI Variable Text","Segoe UI",Tahoma,system-ui,sans-serif;background:var(--g100);color:var(--g900);line-height:1.6}
+.wrap{max-width:1000px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:24px;font-weight:600;letter-spacing:-.01em}
+h2{font-size:18px;font-weight:600;margin:40px 0 4px}
+.lead{color:var(--g500);font-size:15px;margin-top:4px}
+.note{color:var(--g500);font-size:13px;margin-top:2px}
+
+/* ---------- controls ---------- */
+.controls{display:flex;flex-wrap:wrap;gap:14px 22px;margin:18px 0 12px;align-items:flex-end}
+.ctl label{display:block;font-size:12px;color:var(--g500);margin-bottom:4px}
+.seg{display:inline-flex;background:#fff;border:1px solid var(--g200);border-radius:10px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;font:inherit;font-size:13px;padding:5px 12px;border-radius:7px;color:var(--g600);cursor:pointer;white-space:nowrap}
+.seg button.on{background:var(--g900);color:#fff}
+
+/* ---------- stage ---------- */
+.stage{position:relative;height:360px;border-radius:16px;overflow:hidden;border:1px solid var(--g200);
+  background:radial-gradient(120% 90% at 70% 110%,#7c3aed 0%,transparent 55%),radial-gradient(80% 80% at 10% 0%,#f0abfc 0%,transparent 60%),linear-gradient(160deg,#ede9fe,#a78bfa 60%,#312e81)}
+.stage.light{background:radial-gradient(120% 90% at 70% 110%,#38bdf8 0%,transparent 55%),radial-gradient(80% 80% at 10% 0%,#fef3c7 0%,transparent 60%),linear-gradient(160deg,#f0f9ff,#bae6fd 60%,#0369a1)}
+.win{position:absolute;inset:150px 70px 0 70px;background:rgba(255,255,255,.92);border-radius:8px 8px 0 0;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+.win i{display:block;height:8px;border-radius:4px;background:var(--g200);margin:18px 22px 0}
+.hint{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);font-size:12px;color:rgba(255,255,255,.85);background:rgba(0,0,0,.35);padding:4px 10px;border-radius:8px;white-space:nowrap}
+
+/* ---------- notch ---------- */
+.notch{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:flex-start;direction:ltr;cursor:default;z-index:2}
+.ear{width:10px;height:10px;flex:none}
+.ear.l{background:radial-gradient(circle at 0 100%,transparent 10px,var(--nbg) 10.5px)}
+.ear.r{background:radial-gradient(circle at 100% 100%,transparent 10px,var(--nbg) 10.5px)}
+.body{position:relative;overflow:hidden;background:var(--nbg);border:var(--nbw) solid var(--nborder);color:var(--nfg);
+  transition:width .42s cubic-bezier(.34,1.3,.64,1),height .42s cubic-bezier(.34,1.3,.64,1),border-radius .3s}
+.layer{position:absolute;inset:0;pointer-events:none;transition:opacity .2s}
+.content{position:absolute;inset:0;transition:opacity .16s}
+
+/* small */
+.small{display:flex;align-items:center;justify-content:space-between;padding:0 10px;height:100%}
+.thumb{width:16px;height:16px;border-radius:4px;background:linear-gradient(135deg,#f472b6,#8b5cf6);flex:none}
+.time{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.eq{display:flex;align-items:flex-end;gap:2px;height:12px}
+.eq b{width:2.5px;height:12px;border-radius:1.25px;background:var(--acc);transform-origin:bottom}
+.ctitle{font-size:12px;color:var(--nsub);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1;margin:0 8px}
+
+/* big */
+.big{padding:10px 18px 12px;display:flex;flex-direction:column;height:100%}
+.top{display:flex;justify-content:space-between;font-size:12px;color:var(--nsub)}
+.mid{display:flex;align-items:center;gap:12px;flex:1}
+.bthumb{width:56px;height:56px;border-radius:10px;background:linear-gradient(135deg,#f472b6,#8b5cf6);flex:none}
+.tt{flex:1;min-width:0}
+.tt b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tt span{font-size:12px;color:var(--nsub)}
+.btns{display:flex;align-items:center;gap:4px}
+.btns i{width:32px;height:32px;display:grid;place-items:center;font-style:normal;font-size:13px}
+.btns i.pp{width:36px;height:36px;border-radius:50%;background:var(--ppbg);color:var(--ppfg)}
+.prog{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--nsub);font-variant-numeric:tabular-nums}
+.track{flex:1;height:4px;border-radius:2px;background:var(--ntrack);overflow:hidden}
+.track b{display:block;height:100%;width:38%;background:var(--nfg);border-radius:2px}
+
+/* mod: pulse glow */
+.glow{position:absolute;left:50%;top:50%;width:300px;height:170px;margin:-85px 0 0 -150px;border-radius:50%;
+  background:radial-gradient(closest-side,var(--accA) 0%,transparent 100%)}
+.flash{position:absolute;inset:0;background:var(--acc)}
+/* mod: wave bars */
+.bars{position:absolute;inset:4px 6px 0;display:flex;gap:4px;align-items:stretch}
+.bars b{flex:1;border-radius:2px;background:var(--acc);transform-origin:bottom}
+/* mod: aurora */
+.cloud{position:absolute;width:320px;height:220px;border-radius:50%}
+.cloud.a{left:-120px;top:-90px;background:radial-gradient(closest-side,#2dd4bf,rgba(45,212,191,0));animation:driftA 7s ease-in-out infinite alternate}
+.cloud.b{right:-120px;bottom:-110px;background:radial-gradient(closest-side,#a78bfa,rgba(167,139,250,0));animation:driftB 9s ease-in-out infinite alternate}
+.paused .cloud{animation-play-state:paused}
+@keyframes driftA{to{transform:translateX(220px)}}
+@keyframes driftB{to{transform:translateX(-200px)}}
+
+/* ---------- settings mock (Windows 11 dark) ---------- */
+.settings{direction:rtl;background:#202020;color:#f3f4f6;border-radius:12px;padding:18px 20px 22px;max-width:620px;margin-top:14px;
+  box-shadow:0 10px 30px rgba(0,0,0,.18);font-size:14px}
+.settings.en{direction:ltr}
+.sbar{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#a3a3a3;margin:-6px -6px 10px}
+.sec{font-size:14px;font-weight:600;margin:16px 2px 8px}
+.card{background:#2b2b2b;border:1px solid #1d1d1d;border-radius:6px;padding:12px 14px;margin-bottom:4px}
+.lbl{font-size:14px}
+.sub{font-size:12px;color:#a3a3a3}
+.item{display:block;width:100%;text-align:inherit;font:inherit;color:inherit;background:#1c1c1c;border:1px solid #3a3a3a;border-radius:6px;padding:7px 10px;margin-top:6px;cursor:pointer}
+.item:hover{background:#3d3d3d}
+.item.on{background:#3d3d3d;border-color:var(--accent)}
+.item.off{opacity:.55;cursor:default}
+.item.off:hover{background:#1c1c1c}
+.err{color:#f87171;font-size:12px;direction:ltr;text-align:left;margin-bottom:10px;font-family:Consolas,monospace}
+.tbtn{font:inherit;font-size:12px;color:#f3f4f6;background:#1c1c1c;border:1px solid #3a3a3a;border-radius:4px;padding:4px 10px;margin-top:10px;margin-inline-end:6px;cursor:pointer}
+.tbtn:hover{background:#3d3d3d}
+.dim{opacity:.35;pointer-events:none}
+
+/* ---------- approve ---------- */
+.ask{background:#fff;border:1px solid var(--g200);border-radius:12px;padding:16px 18px;margin-top:14px}
+.ask li{margin:6px 22px 0 0;font-size:14px}
+.ask li b{font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>شكل الإضافات</h1>
+  <p class="lead">معاينة لكيف تظهر الإضافات الأربع على النوتش، وقسم «الإضافات» في الإعدادات. كل شيء هنا تفاعلي: جرّب الخيارات أو مرّر الماوس على النوتش.</p>
+
+  <h2>١. على النوتش</h2>
+  <p class="note">الصوت هنا محاكاة (إيقاع تقريبي)؛ في البرنامج يأتي من مؤشر صوت ويندوز.</p>
+
+  <div class="controls">
+    <div class="ctl"><label>الخلفية</label>
+      <div class="seg" id="cBg">
+        <button data-v="none" class="on">بدون</button>
+        <button data-v="pulse">توهج نابض</button>
+        <button data-v="wave">موجة أعمدة</button>
+        <button data-v="aurora">شفق</button>
+      </div></div>
+    <div class="ctl"><label>الشكل</label>
+      <div class="seg" id="cSkin">
+        <button data-v="none" class="on">بدون (ملتصق)</button>
+        <button data-v="capsule">كبسولة</button>
+      </div></div>
+    <div class="ctl"><label>النوتش</label>
+      <div class="seg" id="cSize">
+        <button data-v="small" class="on">صغير</button>
+        <button data-v="big">كبير</button>
+      </div></div>
+    <div class="ctl"><label>الصوت</label>
+      <div class="seg" id="cPlay">
+        <button data-v="on" class="on">يشتغل</button>
+        <button data-v="off">متوقف</button>
+      </div></div>
+    <div class="ctl"><label>الوضع</label>
+      <div class="seg" id="cTheme">
+        <button data-v="dark" class="on">داكن</button>
+        <button data-v="light">فاتح</button>
+      </div></div>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="win"><i style="width:40%"></i><i style="width:70%"></i><i style="width:55%"></i><i style="width:62%"></i></div>
+    <div class="notch" id="notch">
+      <div class="ear l" id="earL"></div>
+      <div class="body" id="body">
+        <div class="layer" id="layer"></div>
+        <div class="content small" id="small">
+          <span class="thumb"></span>
+          <span class="ctitle" id="ctitle">Lo-fi beats to relax to</span>
+          <span class="time" id="ctime">10:42</span>
+          <span class="eq" id="eq"><b></b><b></b><b></b></span>
+        </div>
+        <div class="content big" id="big" style="opacity:0">
+          <div class="top"><span>الأحد ٧ ديسمبر</span><span>10:42</span></div>
+          <div class="mid">
+            <span class="bthumb"></span>
+            <div class="tt"><b>Lo-fi beats to relax to</b><span>Chill Hours · YouTube</span></div>
+            <div class="btns"><i>⏮</i><i class="pp" id="pp">⏸</i><i>⏭</i></div>
+          </div>
+          <div class="prog"><span>1:24</span><span class="track"><b></b></span><span>3:41</span></div>
+        </div>
+      </div>
+      <div class="ear r" id="earR"></div>
+    </div>
+    <div class="hint" id="hint">مرّر الماوس على النوتش ليكبر</div>
+  </div>
+
+  <h2>٢. في الإعدادات</h2>
+  <p class="note">قسم جديد «الإضافات» بعد «السلوك» وقبل «حول». الاختيار هنا يغيّر المعاينة فوق.</p>
+
+  <div class="settings" id="settings">
+    <div class="sbar"><span>إعدادات النوتش</span><span>— ▢ ✕</span></div>
+    <div class="sec dim">السلوك</div>
+    <div class="card dim"><div class="lbl">التشغيل مع ويندوز</div></div>
+
+    <div class="sec">الإضافات</div>
+    <div class="card">
+      <div class="lbl">شكل النوتش</div>
+      <div class="sub">إضافة تغيّر حجم النوتش وزواياه وألوانه</div>
+      <div id="sSkin">
+        <button class="item on" data-v="none"><div class="lbl">بدون</div><div class="sub">الشكل المختار في المظهر أعلاه</div></button>
+        <button class="item" data-v="capsule"><div class="lbl">كبسولة</div><div class="sub">كبسولة عائمة تحت حافة الشاشة بقليل، بتدرّج ناعم · من NotchBar</div></button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="lbl">الخلفية</div>
+      <div class="sub">رسمة خلف محتوى النوتش، بعضها يتحرك مع الصوت</div>
+      <div id="sBg">
+        <button class="item on" data-v="none"><div class="lbl">بدون</div><div class="sub">لون الخلفية فقط</div></button>
+        <button class="item" data-v="aurora"><div class="lbl">شفق</div><div class="sub">ألوان شفق تتحرك ببطء عندما يكبر النوتش (لا تحتاج الصوت) · من NotchBar</div></button>
+        <button class="item" data-v="pulse"><div class="lbl">توهج نابض</div><div class="sub">توهج ناعم بلون التمييز يتنفس مع الصوت · من NotchBar</div></button>
+        <button class="item" data-v="wave"><div class="lbl">موجة أعمدة</div><div class="sub">أعمدة خلف المحتوى ترتفع مع الصوت، من المنتصف إلى الأطراف · من NotchBar</div></button>
+        <button class="item off" data-v="x"><div class="lbl">my-mod</div><div class="sub">فيها خطأ، انظر الأسفل</div></button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="err">⚠ my-mod: background.xaml: line 3: element &lt;Button&gt; is not allowed</div>
+      <div class="sub">الإضافة مجلد فيه ملف mod.json. الإضافات رسومات فقط: لا تشغّل برامج ولا تصل إلى ملفاتك أو الإنترنت.</div>
+      <button class="tbtn">فتح مجلد الإضافات</button><button class="tbtn">إعادة التحميل</button><button class="tbtn">طريقة صنع إضافة</button>
+    </div>
+    <div class="sec dim">حول</div>
+  </div>
+  <p class="note" style="margin-top:8px">«my-mod» مثال لإضافة فيها خطأ: تظهر باهتة ولا يمكن اختيارها، وسبب الخطأ بالأحمر (بالإنجليزي لأنه يذكر أسماء ملفات وأسطر).</p>
+
+  <h2>٣. المطلوب موافقتك عليه</h2>
+  <div class="ask"><ol>
+    <li><b>شكل الأمثلة الأربعة</b>: التوهج، الأعمدة، الشفق، الكبسولة. (الألوان، القوة، الشفافية)</li>
+    <li><b>متى تظهر كل خلفية</b>: التوهج والأعمدة دائماً، والشفق في النوتش الكبير فقط.</li>
+    <li><b>مكان قسم «الإضافات»</b> في الإعدادات وشكل القوائم فيه.</li>
+    <li><b>عرض الأخطاء</b>: الإضافة باهتة + السبب بالأحمر.</li>
+  </ol>
+  <p class="note" style="margin-top:10px">أي تعديل تريده (لون، حجم، سرعة، مكان)، قلّي وأعدّله هنا أولاً قبل الكود.</p></div>
+</div>
+
+<script>
+const S = {bg:'none', skin:'none', size:'small', play:true, theme:'dark', hover:false};
+const $ = id => document.getElementById(id);
+const body=$('body'), layer=$('layer'), notch=$('notch');
+
+// sizes from the app (attached / capsule = glass base + skin)
+const M = {
+  none:    {w:92, wm:176, h:26, ow:380, oh:166, r:14, or:22, top:0, bw:0, ears:true,  all:false},
+  capsule: {w:96, wm:220, h:28, ow:380, oh:170, r:14, or:26, top:6, bw:1, ears:false, all:true},
+};
+const C = {
+  dark:  {fg:'#F9FAFB', sub:'#9CA3AF', track:'rgba(255,255,255,.15)', pp:'#F9FAFB', ppfg:'#111827',
+          bg:{none:'#000', capsule:'linear-gradient(#202634F2,#0B0D12F2)'}, border:{none:'transparent', capsule:'rgba(255,255,255,.19)'}},
+  light: {fg:'#111827', sub:'#6B7280', track:'rgba(0,0,0,.1)', pp:'#111827', ppfg:'#F9FAFB',
+          bg:{none:'#fff', capsule:'linear-gradient(#FFFFFFF7,#EEF2F7F7)'}, border:{none:'rgba(0,0,0,.08)', capsule:'rgba(0,0,0,.12)'}},
+};
+
+function seg(id, key, conv){
+  $(id).querySelectorAll('button').forEach(b => b.onclick = () => { S[key] = conv ? conv(b.dataset.v) : b.dataset.v; render(); });
+}
+seg('cBg','bg'); seg('cSkin','skin'); seg('cSize','size'); seg('cPlay','play', v => v==='on'); seg('cTheme','theme');
+$('sSkin').querySelectorAll('.item:not(.off)').forEach(b => b.onclick = () => { S.skin=b.dataset.v; render(); });
+$('sBg').querySelectorAll('.item:not(.off)').forEach(b => b.onclick = () => { S.bg=b.dataset.v; render(); });
+notch.onmouseenter = () => { S.hover=true; render(); };
+notch.onmouseleave = () => { S.hover=false; render(); };
+
+function mark(id, v){ $(id).querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', String(b.dataset.v)===String(v))); }
+
+let built = null;
+function buildLayer(){
+  if (built === S.bg) return;
+  built = S.bg;
+  layer.innerHTML = '';
+  if (S.bg==='pulse') layer.innerHTML = '<div class="glow" id="glow"></div><div class="flash" id="flash"></div>';
+  if (S.bg==='wave')  layer.innerHTML = '<div class="bars" id="bars">' + '<b></b>'.repeat(16) + '</div>';
+  if (S.bg==='aurora') layer.innerHTML = '<div class="cloud a"></div><div class="cloud b"></div>';
+}
+
+function render(){
+  const open = S.size==='big' || S.hover;
+  const m = M[S.skin], c = C[S.theme];
+  mark('cBg', S.bg); mark('cSkin', S.skin); mark('cSize', S.hover ? 'big' : S.size); mark('cPlay', S.play ? 'on':'off'); mark('cTheme', S.theme);
+  mark('sSkin', S.skin); mark('sBg', S.bg);
+  $('stage').classList.toggle('light', S.theme==='light');
+
+  const r = open ? m.or : m.r;
+  body.style.width  = (open ? m.ow : m.wm) + 'px';
+  body.style.height = (open ? m.oh : m.h) + 'px';
+  body.style.borderRadius = m.all ? `${r}px` : `0 0 ${r}px ${r}px`;
+  notch.style.top = m.top + 'px';
+  notch.style.setProperty('--nbg', S.skin==='none' ? C[S.theme].bg.none : 'transparent');
+  body.style.background = c.bg[S.skin];
+  notch.style.setProperty('--nborder', c.border[S.skin]);
+  notch.style.setProperty('--nbw', m.bw + 'px');
+  notch.style.setProperty('--nfg', c.fg);
+  notch.style.setProperty('--nsub', c.sub);
+  notch.style.setProperty('--ntrack', c.track);
+  notch.style.setProperty('--ppbg', c.pp);
+  notch.style.setProperty('--ppfg', c.ppfg);
+  notch.style.setProperty('--acc', '#60A5FA');
+  notch.style.setProperty('--accA', 'rgba(96,165,250,.75)');
+  $('earL').style.display = $('earR').style.display = m.ears ? 'block' : 'none';
+
+  // glass base: the small notch shows the title and puts the time at the end, no bars
+  $('ctitle').style.display = S.skin==='capsule' ? 'block' : 'none';
+  $('eq').style.display = S.skin==='none' ? 'flex' : 'none';
+  $('small').style.opacity = open ? 0 : 1;
+  $('big').style.opacity = open ? 1 : 0;
+  $('pp').textContent = S.play ? '⏸' : '▶';
+  $('hint').style.opacity = open ? 0 : 1;
+
+  buildLayer();
+  const opacity = {none:0, pulse:.9, wave:.35, aurora:.45}[S.bg];
+  const shown = S.bg!=='none' && (S.bg!=='aurora' || open);
+  layer.style.opacity = shown ? opacity : 0;
+  layer.classList.toggle('paused', !shown);
+}
+
+// ---- simulated sound, smoothed like the app (fast rise, slow fall) ----
+let level=0, pulse=0, avg=0, last=0, t0=performance.now();
+const hist = new Array(16).fill(0), eqv=[0,0,0];
+function sound(t){
+  if (!S.play) return 0;
+  const beat = Math.pow(Math.max(0, Math.cos((t/500)*Math.PI)), 12);   // ~120 bpm
+  const off  = Math.pow(Math.max(0, Math.cos((t/500+.5)*Math.PI)), 20) * .45;
+  return Math.min(1, .18 + .55*beat + off + Math.random()*.18);
+}
+function frame(now){
+  requestAnimationFrame(frame);
+  if (now - last < 33) return;   // 30 a second, as in the app
+  last = now;
+  const raw = sound(now - t0);
+  level = raw > level ? level + (raw-level)*.6 : level*.85 + raw*.15;
+  avg = avg*.95 + raw*.05;
+  pulse = raw > avg*1.5 && raw > .08 ? 1 : pulse*.82;
+  hist.pop(); hist.unshift(level);
+
+  const map = (v,a,b) => a + Math.max(0,Math.min(1,v))*(b-a);
+  const glow = $('glow');
+  if (glow){ const s = map(level,.55,1.25); glow.style.transform = `scale(${s})`; glow.style.opacity = map(level,.15,.9); $('flash').style.opacity = map(pulse,0,.18); }
+  const bars = $('bars');
+  if (bars) [...bars.children].forEach((b,c) => b.style.transform = `scaleY(${hist[Math.floor(Math.abs(c-7.5))]})`);
+  $('eq').querySelectorAll('b').forEach((b,i) => {
+    eqv[i] = S.play ? .3 + .7*Math.abs(Math.sin(now/ (220+i*90) + i)) : .3;
+    b.style.transform = `scaleY(${eqv[i]})`;
+  });
+}
+render();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
