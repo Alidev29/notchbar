@@ -201,6 +201,36 @@
             </Setter>
         </Style>
 
+        <!-- One mod in a list (Settings → Mods) -->
+        <Style x:Key="ModItem" TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bg" CornerRadius="6" Padding="10,7" BorderThickness="1"
+                                Background="{DynamicResource SegBg}" BorderBrush="{DynamicResource SegBorder}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SegOn}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SegOn}"/>
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.55"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Shape tile -->
         <Style x:Key="ShapeTile" TargetType="RadioButton">
             <Setter Property="Cursor" Value="Hand"/>
@@ -506,6 +536,40 @@
                         <TextBlock Style="{StaticResource Hint}" Text="يبدأ تلقائياً عند تشغيل الجهاز"/>
                     </StackPanel>
                 </DockPanel>
+            </Border>
+
+            <TextBlock Style="{StaticResource Section}" Text="الإضافات"/>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Label}" Text="شكل النوتش"/>
+                    <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8"
+                               Text="إضافة تغيّر حجم النوتش وزواياه وألوانه"/>
+                    <StackPanel x:Name="SkinList"/>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Label}" Text="الخلفية"/>
+                    <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8"
+                               Text="رسمة خلف محتوى النوتش، بعضها يتحرك مع الصوت"/>
+                    <StackPanel x:Name="BackgroundList"/>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock x:Name="ModErrors" Style="{StaticResource Hint}" Foreground="#F87171"
+                               Margin="0,0,0,10" Visibility="Collapsed"/>
+                    <TextBlock Style="{StaticResource Hint}"
+                               Text="الإضافة مجلد فيه ملف mod.json. الإضافات رسومات فقط: لا تشغّل برامج ولا تصل إلى ملفاتك أو الإنترنت."/>
+                    <WrapPanel Margin="0,10,0,0">
+                        <Button x:Name="BtnModsFolder" Style="{StaticResource TextButton}" Margin="0,0,6,0" Content="فتح مجلد الإضافات"/>
+                        <Button x:Name="BtnModsReload" Style="{StaticResource TextButton}" Margin="0,0,6,0" Content="إعادة التحميل"/>
+                        <Button x:Name="BtnModsHelp" Style="{StaticResource TextButton}" Content="طريقة صنع إضافة"/>
+                    </WrapPanel>
+                </StackPanel>
             </Border>
 
             <TextBlock Style="{StaticResource Section}" Text="حول"/>

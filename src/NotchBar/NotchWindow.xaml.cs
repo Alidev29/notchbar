@@ -67,12 +67,52 @@ public partial class NotchWindow : Window
     static readonly IEasingFunction OpenEase = new BackEase { Amplitude = 0.22, EasingMode = EasingMode.EaseOut };
     static readonly IEasingFunction CloseEase = new CubicEase { EasingMode = EasingMode.EaseOut };
 
-    Metrics M => _s.Shape switch
+    Metrics? _metrics;
+    Metrics M => _metrics ??= BuildMetrics();
+
+    /// <summary>The shape in use: a mod's skin may choose it, else the one in settings.</summary>
+    NotchShape CurrentShape => ModManager.EffectiveShape(_s);
+
+    /// <summary>The shape's sizes, with a mod skin's changes (kept within limits so the notch stays usable).</summary>
+    Metrics BuildMetrics()
     {
-        NotchShape.Mini => Mini,
-        NotchShape.Glass => Glass,
-        _ => Attached,
-    };
+        var m = CurrentShape switch
+        {
+            NotchShape.Mini => Mini,
+            NotchShape.Glass => Glass,
+            _ => Attached,
+        };
+        var k = ModManager.ActiveSkin(_s);
+        if (k == null) return m;
+
+        static double C(double? v, double fallback, double min, double max) =>
+            v is double d && double.IsFinite(d) ? Math.Clamp(d, min, max) : fallback;
+
+        bool all = k.AllCorners ?? m.AllCorners;
+        double top = C(k.Top, m.Top, 0, 20);
+        Thickness border = m.Border;
+        if (k.Border is double b && double.IsFinite(b))
+        {
+            b = Math.Clamp(b, 0, 3);
+            border = all || top > 0 ? new Thickness(b) : new Thickness(b, 0, b, b);
+        }
+        return m with
+        {
+            W = C(k.Width, m.W, 40, 240),
+            WMedia = C(k.MediaWidth, m.WMedia, 60, 300),
+            H = C(k.Height, m.H, 14, 48),
+            OpenW = C(k.OpenWidth, m.OpenW, 300, 420),
+            OpenH = C(k.OpenHeight, m.OpenH, 140, 230),
+            ClockW = C(k.ClockWidth, m.ClockW, 160, 320),
+            ClockH = C(k.ClockHeight, m.ClockH, 80, 160),
+            Radius = C(k.Radius, m.Radius, 0, 40),
+            OpenRadius = C(k.OpenRadius, m.OpenRadius, 0, 40),
+            Top = top,
+            Border = border,
+            Ears = (k.Ears ?? m.Ears) && top == 0 && !all,
+            AllCorners = all,
+        };
+    }
 
     public NotchWindow(AppSettings settings, MediaService media)
     {
@@ -189,6 +229,9 @@ public partial class NotchWindow : Window
             UpdateTimerDisplay();
         };
 
+        Body.SizeChanged += (_, _) => ClipModLayer(); // follows the grow / shrink animation
+        IsVisibleChanged += (_, _) => UpdateModLayer();
+
         Loaded += (_, _) =>
         {
             ApplySettings(animate: false);
@@ -299,6 +342,9 @@ public partial class NotchWindow : Window
     void ApplySettings(bool animate)
     {
         Localize();
+        _metrics = null;
+        LoadModLayer(force: false);
+        if (TryFindResource("Accent") is SolidColorBrush accent) ModData.Instance.SetAccent(accent.Color);
         var m = M;
         Body.BorderThickness = m.Border;
         EarLeft.Visibility = EarRight.Visibility = m.Ears ? Visibility.Visible : Visibility.Collapsed;
@@ -413,6 +459,7 @@ public partial class NotchWindow : Window
     {
         if (_open == open) return;
         _open = open;
+        ModData.Instance.SetOpen(open);
         if (!open)
         {
             _autoShown = false;
@@ -493,7 +540,7 @@ public partial class NotchWindow : Window
         EThumb.BeginAnimation(OpacityProperty, a);
     }
 
-    bool BadgeShown => _s.ShowSourceCount && _s.Shape != NotchShape.Mini && _media.Sources.Count >= 2;
+    bool BadgeShown => _s.ShowSourceCount && CurrentShape != NotchShape.Mini && _media.Sources.Count >= 2;
 
     /// <summary>Size, corners and which content is visible, for the current shape and state.</summary>
     void ApplyLayout(bool animate)
@@ -553,6 +600,7 @@ public partial class NotchWindow : Window
         }
         _targetH = h;
         Body.CornerRadius = m.AllCorners ? new CornerRadius(r) : new CornerRadius(0, 0, r, r);
+        ClipModLayer();
 
         int ms = animate ? (_open ? 420 : 300) : 0;
         var ease = _open ? OpenEase : CloseEase;
@@ -560,10 +608,11 @@ public partial class NotchWindow : Window
         Animate(Body, HeightProperty, h, ms, ease);
 
         // collapsed arrangement per shape
-        bool mini = _s.Shape == NotchShape.Mini, glass = _s.Shape == NotchShape.Glass;
+        var shape = CurrentShape;
+        bool mini = shape == NotchShape.Mini, glass = shape == NotchShape.Glass;
         CThumb.Visibility = media && !mini ? Visibility.Visible : Visibility.Collapsed;
         CDot.Visibility = media && mini ? Visibility.Visible : Visibility.Collapsed;
-        CEq.Visibility = media && _s.Shape == NotchShape.Attached ? Visibility.Visible : Visibility.Collapsed;
+        CEq.Visibility = media && shape == NotchShape.Attached ? Visibility.Visible : Visibility.Collapsed;
         CTitle.Visibility = media && glass ? Visibility.Visible : Visibility.Collapsed;
         CBadge.Visibility = BadgeShown ? Visibility.Visible : Visibility.Collapsed;
         CBadgeText.Text = ClockFormat.Digits(_media.Sources.Count.ToString(), _s);
@@ -593,6 +642,7 @@ public partial class NotchWindow : Window
         Fade(ExpDevices, devices ? 1 : 0, fade, inDelay);
 
         UpdateEq();
+        UpdateModLayer();
     }
 
     /// <summary>Fullscreen game / video: hide, keep hidden, or keep showing, as chosen in settings.</summary>
@@ -613,7 +663,124 @@ public partial class NotchWindow : Window
         double y = _tucked ? -(_targetH + M.Top + 12) : 0;
         Animate(Shift, TranslateTransform.YProperty, y, animate ? 260 : 0, CloseEase);
         UpdateEq();
+        UpdateModLayer();
         UpdateInputMode();
+    }
+
+    // ------------------------------------------------------------------ mods
+
+    ModVisual? _modVisual;
+    BackgroundSpec? _modSpec;
+    string? _modKey;
+
+    /// <summary>Files in the mods folder changed: reload the background and re-apply the skin.</summary>
+    public void ModsChanged()
+    {
+        LoadModLayer(force: true);
+        ApplySettings(animate: true);
+    }
+
+    /// <summary>Put the chosen mod's background behind the content (only when the choice changed, unless forced).</summary>
+    void LoadModLayer(bool force)
+    {
+        var mod = ModManager.ActiveBackground(_s);
+        string? key = mod == null ? null : mod.Id + "|" + mod.Background!.File;
+        if (!force && key == _modKey) return;
+        _modKey = key;
+
+        _modVisual?.Stop();
+        _modVisual = null;
+        _modSpec = null;
+        ModLayer.Child = null;
+        ModData.Instance.Listen(false);
+        if (mod == null) { UpdateModLayer(); return; }
+
+        var visual = ModXaml.Load(mod, out string? error);
+        if (visual == null)
+        {
+            mod.Error = error ?? "could not be loaded";
+            Log.Error($"mod {mod.Id}", new InvalidOperationException(mod.Error));
+            ((App)Application.Current).ModStatusChanged();
+            UpdateModLayer();
+            return;
+        }
+        visual.Root.DataContext = ModData.Instance;
+        ModLayer.Child = visual.Root;
+        ModLayer.Opacity = mod.Background!.Opacity ?? 1;
+        _modVisual = visual;
+        _modSpec = mod.Background;
+        FeedModMedia();
+        ClipModLayer();
+        UpdateModLayer();
+    }
+
+    /// <summary>Shown (and animating) only when it should be seen; otherwise everything in it stops.</summary>
+    void UpdateModLayer()
+    {
+        if (_modVisual == null || _modSpec == null)
+        {
+            ModLayer.Visibility = Visibility.Collapsed;
+            return;
+        }
+        bool when = (_modSpec.Show ?? "always").ToLowerInvariant() switch
+        {
+            "small" => !_open,
+            "big" => _open,
+            _ => true,
+        };
+        bool show = when && IsVisible && !_tucked;
+        ModLayer.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (show) _modVisual.Play();
+        else _modVisual.Pause();
+        ModData.Instance.Listen(show && _modSpec.Audio);
+    }
+
+    /// <summary>Keep the layer inside the notch's rounded corners.</summary>
+    void ClipModLayer()
+    {
+        if (_modVisual == null) return;
+        var b = Body.BorderThickness;
+        double bw = Body.ActualWidth > 0 ? Body.ActualWidth : Body.Width;
+        double bh = Body.ActualHeight > 0 ? Body.ActualHeight : Body.Height;
+        double w = Math.Max(0, bw - b.Left - b.Right);
+        double h = Math.Max(0, bh - b.Top - b.Bottom);
+        var c = Body.CornerRadius;
+        double inset = Math.Max(b.Left, b.Bottom);
+        ModLayer.Clip = RoundedRect(w, h, new CornerRadius(
+            Math.Max(0, c.TopLeft - inset), Math.Max(0, c.TopRight - inset),
+            Math.Max(0, c.BottomRight - inset), Math.Max(0, c.BottomLeft - inset)));
+    }
+
+    static Geometry RoundedRect(double w, double h, CornerRadius c)
+    {
+        double max = Math.Min(w, h) / 2;
+        double tl = Math.Min(c.TopLeft, max), tr = Math.Min(c.TopRight, max);
+        double br = Math.Min(c.BottomRight, max), bl = Math.Min(c.BottomLeft, max);
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            ctx.BeginFigure(new Point(tl, 0), true, true);
+            ctx.LineTo(new Point(w - tr, 0), false, false);
+            if (tr > 0) ctx.ArcTo(new Point(w, tr), new Size(tr, tr), 0, false, SweepDirection.Clockwise, false, false);
+            ctx.LineTo(new Point(w, h - br), false, false);
+            if (br > 0) ctx.ArcTo(new Point(w - br, h), new Size(br, br), 0, false, SweepDirection.Clockwise, false, false);
+            ctx.LineTo(new Point(bl, h), false, false);
+            if (bl > 0) ctx.ArcTo(new Point(0, h - bl), new Size(bl, bl), 0, false, SweepDirection.Clockwise, false, false);
+            ctx.LineTo(new Point(0, tl), false, false);
+            if (tl > 0) ctx.ArcTo(new Point(tl, 0), new Size(tl, tl), 0, false, SweepDirection.Clockwise, false, false);
+        }
+        g.Freeze();
+        return g;
+    }
+
+    /// <summary>What is playing, for mods that show it.</summary>
+    void FeedModMedia()
+    {
+        if (_modVisual == null) return;
+        var c = _media.Current;
+        if (c == null || c.Title.Length == 0) { ModData.Instance.SetMedia(false, "", "", null, 0); return; }
+        double progress = c.Duration > TimeSpan.Zero ? c.Position.TotalSeconds / c.Duration.TotalSeconds : 0;
+        ModData.Instance.SetMedia(c.IsPlaying, c.Title, c.Artist ?? "", c.Thumbnail, progress);
     }
 
     // ------------------------------------------------------------------ content
@@ -633,6 +800,7 @@ public partial class NotchWindow : Window
         }
 
         if (_open && _media.HasMedia && _media.IsPlaying) UpdateProgress();
+        if (_modVisual != null && _media.IsPlaying) FeedModMedia(); // a mod may show the position
 
         _tickCount++;
         _timer.Tick();
@@ -683,6 +851,7 @@ public partial class NotchWindow : Window
         ProgressRow.Visibility = c.Duration > TimeSpan.Zero ? Visibility.Visible : Visibility.Hidden;
         RebuildChips();
         UpdateProgress();
+        FeedModMedia();
     }
 
     /// <summary>One small pill per source; only when there is more than one.</summary>
@@ -760,7 +929,7 @@ public partial class NotchWindow : Window
     /// <summary>Little sound bars. Only animate while they are actually on screen (and at a low frame rate).</summary>
     void UpdateEq()
     {
-        bool run = _s.Shape == NotchShape.Attached && _media.HasMedia && _media.IsPlaying
+        bool run = CurrentShape == NotchShape.Attached && _media.HasMedia && _media.IsPlaying
                    && !_open && !_tucked && IsVisible;
         if (run == _eqRunning) return;
         _eqRunning = run;

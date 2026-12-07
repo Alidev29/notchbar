@@ -1,0 +1,14 @@
+{
+  "name": "Wave bars",
+  "nameAr": "موجة أعمدة",
+  "author": "NotchBar",
+  "version": "1.0",
+  "description": "Bars behind the content that rise with the sound, from the middle outward",
+  "descriptionAr": "أعمدة خلف المحتوى ترتفع مع الصوت، من المنتصف إلى الأطراف",
+  "background": {
+    "file": "background.xaml",
+    "audio": true,
+    "show": "always",
+    "opacity": 0.35
+  }
+}

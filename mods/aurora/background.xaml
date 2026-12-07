@@ -1,0 +1,44 @@
+<!-- Aurora: two soft color clouds that drift left and right forever.
+     Animations that start on "Loaded" pause by themselves while the layer is hidden. -->
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Ellipse Width="320" Height="220" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-120,-90,0,0">
+        <Ellipse.Fill>
+            <RadialGradientBrush>
+                <GradientStop Color="#FF2DD4BF" Offset="0"/>
+                <GradientStop Color="#002DD4BF" Offset="1"/>
+            </RadialGradientBrush>
+        </Ellipse.Fill>
+        <Ellipse.RenderTransform>
+            <TranslateTransform x:Name="CloudA"/>
+        </Ellipse.RenderTransform>
+    </Ellipse>
+    <Ellipse Width="320" Height="220" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-120,-110">
+        <Ellipse.Fill>
+            <RadialGradientBrush>
+                <GradientStop Color="#FFA78BFA" Offset="0"/>
+                <GradientStop Color="#00A78BFA" Offset="1"/>
+            </RadialGradientBrush>
+        </Ellipse.Fill>
+        <Ellipse.RenderTransform>
+            <TranslateTransform x:Name="CloudB"/>
+        </Ellipse.RenderTransform>
+    </Ellipse>
+
+    <Grid.Triggers>
+        <EventTrigger RoutedEvent="Loaded">
+            <BeginStoryboard>
+                <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                    <DoubleAnimation Storyboard.TargetName="CloudA" Storyboard.TargetProperty="X"
+                                     From="0" To="220" Duration="0:0:7">
+                        <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="CloudB" Storyboard.TargetProperty="X"
+                                     From="0" To="-200" Duration="0:0:9">
+                        <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                </Storyboard>
+            </BeginStoryboard>
+        </EventTrigger>
+    </Grid.Triggers>
+</Grid>

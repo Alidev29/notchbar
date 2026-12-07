@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -89,6 +90,19 @@ public partial class SettingsWindow : Window
         BtnLog.Click += (_, _) => Open(Log.FilePath);
         BtnLog.IsEnabled = System.IO.File.Exists(Log.FilePath);
 
+        BtnModsFolder.Click += (_, _) =>
+        {
+            System.IO.Directory.CreateDirectory(ModManager.Dir);
+            Open(ModManager.Dir);
+        };
+        BtnModsReload.Click += (_, _) => ModManager.Reload();
+        BtnModsHelp.Click += (_, _) =>
+        {
+            string guide = System.IO.Path.Combine(ModManager.Dir, "README.txt");
+            Open(System.IO.File.Exists(guide) ? guide : ProjectUrl + "/blob/feature/mods/docs/MODS.md");
+        };
+        RefreshMods();
+
         DateSwitch.Click += (_, _) => { _s.ShowDate = DateSwitch.IsChecked == true; _s.Commit(); };
         StartupSwitch.Click += (_, _) => { _s.RunAtStartup = StartupSwitch.IsChecked == true; _s.Commit(); };
     }
@@ -116,6 +130,7 @@ public partial class SettingsWindow : Window
             Resources["S.On"] = Lang.T("تشغيل", "On");
             Resources["S.Off"] = Lang.T("إيقاف", "Off");
             Lang.Translate(this);
+            if (IsLoaded) RefreshMods();
         }
         // the digits choice applies here too
         foreach (var c in DelayGroup.Children)
@@ -134,6 +149,63 @@ public partial class SettingsWindow : Window
             int focus = int.Parse(tag);
             rb.Content = ClockFormat.Digits($"{focus} / {(focus >= 50 ? 10 : 5)}", _s) + Lang.T(" د", " min");
         }
+    }
+
+    /// <summary>Lists of installed mods; called on open and whenever the mods folder changes.</summary>
+    public void RefreshMods()
+    {
+        FillModList(SkinList, "Skin", m => m.Skin != null, _s.ActiveSkin, id => _s.ActiveSkin = id);
+        FillModList(BackgroundList, "Bg", m => m.Background != null, _s.ActiveBackground, id => _s.ActiveBackground = id);
+
+        var broken = ModManager.Mods.Where(m => m.Error != null).ToList();
+        ModErrors.Text = string.Join("\n", broken.Select(m => $"⚠ {m.Id}: {m.Error}"));
+        ModErrors.Visibility = broken.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ModErrors.FlowDirection = FlowDirection.LeftToRight; // errors are written in English, with file names
+    }
+
+    void FillModList(Panel list, string group, Func<ModInfo, bool> kind, string? active, Action<string?> set)
+    {
+        list.Children.Clear();
+        bool found = false;
+        var none = group == "Skin"
+            ? ModItem(group, Lang.T("بدون", "None"), Lang.T("الشكل المختار في المظهر أعلاه", "The shape chosen under Appearance"), true)
+            : ModItem(group, Lang.T("بدون", "None"), Lang.T("لون الخلفية فقط", "Just the background color"), true);
+        list.Children.Add(none);
+        none.Checked += (_, _) => { if (_loading) return; set(null); _s.Commit(); };
+
+        foreach (var mod in ModManager.Mods.Where(kind))
+        {
+            string sub = mod.Error != null
+                ? Lang.T("فيها خطأ، انظر الأسفل", "Has an error, see below")
+                : string.Join(" · ", new[] { mod.DisplayDescription, mod.Author.Length > 0 ? Lang.T("من ", "by ") + mod.Author : "" }.Where(t => t.Length > 0));
+            var item = ModItem(group, mod.DisplayName, sub, mod.Error == null);
+            bool on = string.Equals(mod.Id, active, StringComparison.OrdinalIgnoreCase) && mod.Error == null;
+            found |= on;
+            _loading = true;
+            item.IsChecked = on;
+            _loading = false;
+            string id = mod.Id;
+            item.Checked += (_, _) => { if (_loading) return; set(id); _s.Commit(); };
+            list.Children.Add(item);
+        }
+        _loading = true;
+        none.IsChecked = !found;
+        _loading = false;
+    }
+
+    RadioButton ModItem(string group, string title, string sub, bool enabled)
+    {
+        var text = new StackPanel();
+        text.Children.Add(new TextBlock { Text = title, Style = (Style)FindResource("Label") });
+        if (sub.Length > 0)
+            text.Children.Add(new TextBlock { Text = sub, Style = (Style)FindResource("Hint") });
+        return new RadioButton
+        {
+            Style = (Style)FindResource("ModItem"),
+            GroupName = group,
+            Content = text,
+            IsEnabled = enabled,
+        };
     }
 
     public void ApplyTitleBar()

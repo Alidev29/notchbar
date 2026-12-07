@@ -235,6 +235,9 @@
                     Background="{DynamicResource NotchBg}" BorderBrush="{DynamicResource NotchBorder}"
                     ClipToBounds="True">
                 <Grid>
+                    <!-- Mod background (Settings → Mods): behind everything, never takes the mouse -->
+                    <Border x:Name="ModLayer" IsHitTestVisible="False" Visibility="Collapsed"/>
+
                     <!-- ===== Small (collapsed) ===== -->
                     <Grid x:Name="Collapsed" Margin="10,0">
                         <Grid.ColumnDefinitions>

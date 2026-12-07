@@ -1,0 +1,14 @@
+{
+  "name": "Pulse glow",
+  "nameAr": "توهج نابض",
+  "author": "NotchBar",
+  "version": "1.0",
+  "description": "A soft glow in the accent color that breathes with the sound",
+  "descriptionAr": "توهج ناعم بلون التمييز يتنفس مع الصوت",
+  "background": {
+    "file": "background.xaml",
+    "audio": true,
+    "show": "always",
+    "opacity": 0.9
+  }
+}

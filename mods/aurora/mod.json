@@ -1,0 +1,14 @@
+{
+  "name": "Aurora",
+  "nameAr": "شفق",
+  "author": "NotchBar",
+  "version": "1.0",
+  "description": "Slow-moving northern-lights colors when the notch is open (no sound needed)",
+  "descriptionAr": "ألوان شفق تتحرك ببطء عندما يكبر النوتش (لا تحتاج الصوت)",
+  "background": {
+    "file": "background.xaml",
+    "audio": false,
+    "show": "big",
+    "opacity": 0.45
+  }
+}

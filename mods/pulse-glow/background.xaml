@@ -1,0 +1,22 @@
+<!-- Pulse glow: an ellipse in the accent color whose size and brightness follow the sound.
+     {Binding Level} is the sound level (0 to 1). NB.Map turns it into another range. -->
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+    <Ellipse Width="300" Height="170" HorizontalAlignment="Center" VerticalAlignment="Center"
+             RenderTransformOrigin="0.5,0.5"
+             Fill="{Binding Accent}"
+             Opacity="{Binding Level, Converter={StaticResource NB.Map}, ConverterParameter='0.15,0.9'}">
+        <Ellipse.OpacityMask>
+            <RadialGradientBrush>
+                <GradientStop Color="#C0000000" Offset="0"/>
+                <GradientStop Color="#00000000" Offset="1"/>
+            </RadialGradientBrush>
+        </Ellipse.OpacityMask>
+        <Ellipse.RenderTransform>
+            <ScaleTransform ScaleX="{Binding Level, Converter={StaticResource NB.Map}, ConverterParameter='0.55,1.25'}"
+                            ScaleY="{Binding Level, Converter={StaticResource NB.Map}, ConverterParameter='0.55,1.25'}"/>
+        </Ellipse.RenderTransform>
+    </Ellipse>
+
+    <!-- a quick flash on each beat -->
+    <Rectangle Fill="{Binding Accent}" Opacity="{Binding Pulse, Converter={StaticResource NB.Map}, ConverterParameter='0,0.18'}"/>
+</Grid>

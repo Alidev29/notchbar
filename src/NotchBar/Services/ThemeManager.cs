@@ -32,7 +32,7 @@ public static class ThemeManager
             _ => SystemUsesLight(),
         };
         var r = Application.Current.Resources;
-        bool glass = s.Shape == NotchShape.Glass;
+        bool glass = ModManager.EffectiveShape(s) == NotchShape.Glass;
 
         // ---- notch ----
         if (IsLight)
@@ -61,10 +61,30 @@ public static class ThemeManager
         }
         r["Accent"] = B(s.Accent);
 
+        // A mod's skin may bring its own colours (Settings → Mods).
+        var skin = ModManager.ActiveSkin(s);
+        var palette = IsLight ? skin?.Colors?.Light : skin?.Colors?.Dark;
+        if (palette != null)
+        {
+            if (ModManager.BackgroundBrush(palette.Background) is Brush skinBg) r["NotchBg"] = skinBg;
+            if (ModManager.ParseColor(palette.Border) is Color border) r["NotchBorder"] = Frozen(new SolidColorBrush(border));
+            if (ModManager.ParseColor(palette.Accent) is Color accent) r["Accent"] = Frozen(new SolidColorBrush(accent));
+        }
+
         // Background see-through level chosen by the user (content stays fully readable).
         double k = Math.Clamp(s.NotchOpacity, 30, 100) / 100.0;
-        var bg = ((SolidColorBrush)r["NotchBg"]).Color;
-        r["NotchBg"] = Frozen(new SolidColorBrush(Color.FromArgb((byte)Math.Round(bg.A * k), bg.R, bg.G, bg.B)));
+        if (r["NotchBg"] is SolidColorBrush solid)
+        {
+            var bg = solid.Color;
+            r["NotchBg"] = Frozen(new SolidColorBrush(Color.FromArgb((byte)Math.Round(bg.A * k), bg.R, bg.G, bg.B)));
+        }
+        else if (k < 1 && r["NotchBg"] is Brush gradient)
+        {
+            var faded = gradient.Clone();
+            faded.Opacity = k;
+            faded.Freeze();
+            r["NotchBg"] = faded;
+        }
 
         // ---- settings window (Windows 11 look) ----
         if (IsLight)

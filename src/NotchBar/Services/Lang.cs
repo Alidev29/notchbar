@@ -115,6 +115,17 @@ internal static class Lang
         ["المايكروفون"] = "Microphone",
         ["نقطة حمراء عندما يستخدم برنامج المايكروفون، مع زر للكتم"] = "A red dot while an app uses the microphone, with a mute button",
 
+        ["الإضافات"] = "Mods",
+        ["شكل النوتش"] = "Notch shape",
+        ["إضافة تغيّر حجم النوتش وزواياه وألوانه"] = "A mod that changes the notch's size, corners and colors",
+        ["الخلفية"] = "Background",
+        ["رسمة خلف محتوى النوتش، بعضها يتحرك مع الصوت"] = "A drawing behind the notch's content; some move with the sound",
+        ["الإضافة مجلد فيه ملف mod.json. الإضافات رسومات فقط: لا تشغّل برامج ولا تصل إلى ملفاتك أو الإنترنت."] =
+            "A mod is a folder with a mod.json file. Mods are drawings only: they can't run programs or reach your files or the internet.",
+        ["فتح مجلد الإضافات"] = "Open mods folder",
+        ["إعادة التحميل"] = "Reload",
+        ["طريقة صنع إضافة"] = "How to make a mod",
+
         // notch
         ["السابق"] = "Previous",
         ["تشغيل / إيقاف"] = "Play / Pause",

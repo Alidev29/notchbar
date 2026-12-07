@@ -1,0 +1,22 @@
+{
+  "name": "Capsule",
+  "nameAr": "كبسولة",
+  "author": "NotchBar",
+  "version": "1.0",
+  "description": "A floating pill a little below the screen edge, with a soft gradient",
+  "descriptionAr": "كبسولة عائمة تحت حافة الشاشة بقليل، بتدرّج ناعم",
+  "skin": {
+    "base": "glass",
+    "top": 6,
+    "height": 28,
+    "width": 96,
+    "radius": 14,
+    "openRadius": 26,
+    "allCorners": true,
+    "border": 1,
+    "colors": {
+      "dark":  { "background": ["#F2202634", "#F20B0D12"], "border": "#30FFFFFF" },
+      "light": { "background": ["#F7FFFFFF", "#F7EEF2F7"], "border": "#1F000000" }
+    }
+  }
+}

@@ -50,6 +50,11 @@ public sealed class AppSettings
     public bool MicIndicator { get; set; } = true;
     public const int DefaultOpacity = 100;
 
+    /// <summary>Folder name of the mod whose shape and colours are used (null: none).</summary>
+    public string? ActiveSkin { get; set; }
+    /// <summary>Folder name of the mod drawn behind the notch's content (null: none).</summary>
+    public string? ActiveBackground { get; set; }
+
     /// <summary>Raised after any change, so the notch can redraw itself.</summary>
     [JsonIgnore] public Action? Changed;
 

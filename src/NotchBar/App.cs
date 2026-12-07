@@ -54,6 +54,8 @@ public sealed class App : Application
 
         Settings = AppSettings.Load();
         Lang.Apply(Settings);
+        Resources["NB.Map"] = new MapConverter(); // for mods: {Binding Level, Converter={StaticResource NB.Map}, …}
+        ModManager.Init(Dispatcher);
         ThemeManager.Apply(Settings);
         AutoStart.Apply(Settings.RunAtStartup);
 
@@ -70,6 +72,14 @@ public sealed class App : Application
             _notch.ApplySettings();
             _settingsWindow?.ApplyTitleBar();
             _settingsWindow?.Localize(langChanged);
+        };
+
+        // A mod file was added, changed or removed: use it at once.
+        ModManager.Changed += () =>
+        {
+            ThemeManager.Apply(Settings);
+            _notch.ModsChanged();
+            _settingsWindow?.RefreshMods();
         };
 
         _ = Media.InitAsync();
@@ -96,6 +106,9 @@ public sealed class App : Application
         _settingsWindow.Show();
         _settingsWindow.Activate();
     }
+
+    /// <summary>A mod failed to load in the notch: show why in the settings.</summary>
+    public void ModStatusChanged() => _settingsWindow?.RefreshMods();
 
     public void SystemThemeChanged()
     {

@@ -26,6 +26,7 @@ Built to be **very light** on your PC.
 - **Background opacity** from 30% to 100%, with a "Default" button.
 - **Fullscreen** (games or video): it hides, and comes back when you move the mouse to the top edge. (Configurable)
 - **3 shapes**: attached, mini, glass.
+- **Mods (preview)**: new shapes and colors for the notch, and animated backgrounds, some moving with the sound. Anyone can make one with a text file; they are drawings only and can't run programs. [How to make a mod](docs/MODS.md)
 - **Dark / light / follow Windows**, **5 accent colors**, digits **12:45 or ١٢:٤٥**, **12 or 24 hour** clock.
 - **English or Arabic**, or follow the Windows display language.
 - Starts with Windows (can be turned off).
@@ -120,6 +121,11 @@ src/NotchBar/
     Mic.cs                  Microphone use and mute
     Log.cs                  Error log
     AutoStart.cs            Start with Windows
+    ModManager.cs           Reads mods and watches their folder
+    ModXaml.cs              Checks mod drawings and loads them safely
+    ModData.cs              What mods can draw with (sound level, track…)
+mods/                       Example mods (copied to the mods folder on first run)
+docs/MODS.md                How to make a mod
 docs/mockups/               Design mockups (HTML)
 ```
 
