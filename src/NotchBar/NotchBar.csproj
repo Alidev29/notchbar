@@ -14,7 +14,7 @@
     <RootNamespace>NotchBar</RootNamespace>
     <ApplicationIcon>Assets\notch.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.10.2</Version>
+    <Version>0.10.3</Version>
 
     <!-- Keep the runtime small and quiet: workstation GC, no background GC thread,
          no profile-guided re-jitting. The app is idle almost all the time. -->

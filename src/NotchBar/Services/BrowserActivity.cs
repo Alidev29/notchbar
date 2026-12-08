@@ -23,7 +23,7 @@ internal sealed class BrowserActivity
         {
             // a browser closed: forget what came from it
             var alive = BrowserBridge.Links.ToHashSet();
-            bool changed = _downloads.RemoveAll(d => !alive.Contains(d.Link)) > 0;
+            bool changed = _downloads.RemoveAll(d => d.Link.Pipe != null && !alive.Contains(d.Link)) > 0; // the test download has no pipe
             changed |= _unread.RemoveAll(u => !alive.Contains(u.Link)) > 0;
             if (Meeting != null && !alive.Contains(Meeting.Link)) { Meeting = null; changed = true; }
             if (changed) Changed?.Invoke();
@@ -205,6 +205,35 @@ internal sealed class BrowserActivity
         if (start < now.AddMinutes(-5) || start > now.AddHours(2)) return; // not a reminder for something soon
         Meeting = new MeetingInfo { Link = link, Tab = tab, Title = title, Start = start };
         Changed?.Invoke();
+    }
+
+    System.Windows.Threading.DispatcherTimer? _demo;
+
+    /// <summary>
+    /// "Test on the notch": a pretend 84 MB download that finishes in about 6 seconds, fed through the
+    /// same code as a real one, without the browser. Shows whether the notch side works.
+    /// </summary>
+    public void Demo()
+    {
+        if (_demo != null) return;
+        var link = BrowserBridge.Link.Demo();
+        const long total = 84L * 1024 * 1024;
+        int step = 0;
+        _demo = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        _demo.Tick += (_, _) =>
+        {
+            step++;
+            bool done = step > 15;
+            long got = Math.Min(total, total * step / 15);
+            string json = JsonSerializer.Serialize(new
+            {
+                items = new[] { new { id = -1, name = "NotchBar-test.zip", path = "", received = got, total, state = done ? "complete" : "in_progress", paused = false } },
+            });
+            using var doc = JsonDocument.Parse(json);
+            OnDownloads(link, doc.RootElement);
+            if (done) { _demo!.Stop(); _demo = null; }
+        };
+        _demo.Start();
     }
 
     /// <summary>Forget everything (a feature was switched off).</summary>

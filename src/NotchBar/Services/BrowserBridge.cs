@@ -204,6 +204,8 @@ internal static class BrowserBridge
         /// <summary>The extension answered our switches: messages go both ways.</summary>
         public bool BothWays { get; internal set; }
         internal Link(NamedPipeServerStream pipe) => Pipe = pipe;
+        /// <summary>For "Test on the notch": no browser behind it.</summary>
+        internal static Link Demo() => new(null!) { Browser = "test" };
     }
 
     static readonly List<Link> _links = new();

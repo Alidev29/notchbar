@@ -117,6 +117,8 @@ public partial class SettingsWindow : Window
         BtnBrowserHow.Click += (_, _) =>
             BrowserSteps.Visibility = BrowserSteps.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         BtnBrowserDone.Click += (_, _) => BrowserSteps.Visibility = Visibility.Collapsed;
+        BtnBrowserReconnect.Click += (_, _) => ((App)Application.Current).ReconnectBrowser();
+        BtnBrowserTest.Click += (_, _) => ((App)Application.Current).Browser.Demo();
         BtnBrowserFolder.Click += (_, _) =>
         {
             BrowserBridge.ExtractExtension();

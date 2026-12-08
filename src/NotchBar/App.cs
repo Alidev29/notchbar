@@ -153,6 +153,21 @@ public sealed class App : Application
         Browser.Clear(Settings);
     }
 
+    /// <summary>
+    /// "Reconnect" in the settings: tell the browsers again where NotchBar is, rewrite the extension's
+    /// files, and drop the links; the helper in the browser connects again within ~2 seconds.
+    /// </summary>
+    internal void ReconnectBrowser()
+    {
+        if (Settings.AnyBrowserFeature)
+        {
+            BrowserBridge.Register(true);
+            BrowserBridge.ExtractExtension();
+        }
+        BrowserBridge.Stop();
+        BrowserBridge.Start(Dispatcher);
+    }
+
     /// <summary>A mod failed to load in the notch: show why in the settings.</summary>
     public void ModStatusChanged() => _settingsWindow?.RefreshMods();
 
