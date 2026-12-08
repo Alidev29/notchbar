@@ -1468,7 +1468,11 @@ public partial class NotchWindow : Window
         }
         if (_s.TimerSound) Native.Chime();
         UpdateTimerDisplay(); // a Pomodoro phase change shows the "start next" bar on the notch
-        if (ev is TimerEvent.Finished or TimerEvent.SessionDone) AutoShow(View.Timer, 8000);
+        if (ev is TimerEvent.Finished or TimerEvent.SessionDone)
+        {
+            if (_open && _view == View.Player) ShowTimer(true); // already open: show it there
+            else AutoShow(View.Timer, 8000);
+        }
     }
 
     static TimeSpan RoundUp(TimeSpan t) => TimeSpan.FromSeconds(Math.Ceiling(t.TotalSeconds - 0.05));

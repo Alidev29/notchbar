@@ -57,6 +57,7 @@ internal static class BrowserBridge
         var gate = new object();
         NamedPipeClientStream? pipe = null;
         byte[]? hello = null; // replayed when the notch starts after the browser
+        bool logged = false;
 
         var fromNotch = new Thread(() =>
         {
@@ -65,7 +66,10 @@ internal static class BrowserBridge
                 NamedPipeClientStream? p = null;
                 try
                 {
-                    p = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.CurrentUserOnly);
+                    // Asynchronous (overlapped) on purpose: this thread waits in a read on the pipe while the main
+                    // thread writes to it. On a plain Windows handle the write would wait for that read to finish,
+                    // i.e. for the notch to say something, so the browser's messages never got through.
+                    p = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
                     p.Connect(3000);
                     lock (gate)
                     {
@@ -75,7 +79,12 @@ internal static class BrowserBridge
                     while (ReadFrame(p) is { } frame)
                         lock (stdout) WriteFrame(stdout, frame);
                 }
-                catch { /* the notch isn't running (yet) */ }
+                catch (TimeoutException) { /* the notch isn't running (yet) */ }
+                catch (Exception ex)
+                {
+                    if (!logged) Log.Error("browser helper", ex); // once, not every retry
+                    logged = true;
+                }
                 lock (gate) pipe = null;
                 p?.Dispose();
                 Thread.Sleep(2000);

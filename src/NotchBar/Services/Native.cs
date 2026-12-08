@@ -12,9 +12,61 @@ internal static class Native
     /// <summary>Let another process (the browser) bring its window to the front after a click on the notch.</summary>
     public static void AllowAnyForeground() => AllowSetForegroundWindow(-1);
 
-    /// <summary>Windows' notification sound (follows the user's sound scheme and volume).</summary>
-    public static void Chime() => MessageBeep(0x40 /* MB_ICONASTERISK */);
+    /// <summary>
+    /// A soft two-note chime, made here rather than taken from Windows' sound scheme: that one is
+    /// often set to "no sound" or muted under "System sounds", and then the timer ended in silence.
+    /// </summary>
+    public static void Chime()
+    {
+        try
+        {
+            if (!PlaySound(ChimeWave, IntPtr.Zero, SND_MEMORY | SND_ASYNC | SND_NODEFAULT))
+                MessageBeep(0x40 /* MB_ICONASTERISK */);
+        }
+        catch { MessageBeep(0x40); }
+    }
+
+    const uint SND_ASYNC = 0x0001, SND_NODEFAULT = 0x0002, SND_MEMORY = 0x0004;
+    [DllImport("winmm.dll")] static extern bool PlaySound(IntPtr sound, IntPtr module, uint flags);
     [DllImport("user32.dll")] static extern bool MessageBeep(uint type);
+
+    // Kept for the life of the app: an async PlaySound reads the memory while it plays.
+    static readonly IntPtr ChimeWave = MakeChime();
+
+    static IntPtr MakeChime()
+    {
+        const int rate = 44100;
+        int n = (int)(rate * 1.1);
+        var pcm = new short[n];
+        // two bell-like notes (A5, then E6 a moment later), each fading out
+        (double Freq, double Start, double Gain)[] notes = { (880.0, 0.0, 0.30), (1318.5, 0.16, 0.26) };
+        for (int i = 0; i < n; i++)
+        {
+            double t = i / (double)rate, v = 0;
+            foreach (var (f, start, gain) in notes)
+            {
+                double u = t - start;
+                if (u < 0) continue;
+                double env = Math.Min(1, u / 0.004) * Math.Exp(-u * 4.2);
+                v += gain * env * (Math.Sin(2 * Math.PI * f * u) + 0.18 * Math.Sin(4 * Math.PI * f * u));
+            }
+            pcm[i] = (short)Math.Clamp(v * 32767, short.MinValue, short.MaxValue);
+        }
+
+        int data = n * 2;
+        var wav = new byte[44 + data];
+        void Str(int at, string x) { for (int k = 0; k < 4; k++) wav[at + k] = (byte)x[k]; }
+        void I32(int at, int v) => BitConverter.GetBytes(v).CopyTo(wav, at);
+        void I16(int at, short v) => BitConverter.GetBytes(v).CopyTo(wav, at);
+        Str(0, "RIFF"); I32(4, 36 + data); Str(8, "WAVE");
+        Str(12, "fmt "); I32(16, 16); I16(20, 1); I16(22, 1); I32(24, rate); I32(28, rate * 2); I16(32, 2); I16(34, 16);
+        Str(36, "data"); I32(40, data);
+        Buffer.BlockCopy(pcm, 0, wav, 44, data);
+
+        IntPtr mem = Marshal.AllocHGlobal(wav.Length);
+        Marshal.Copy(wav, 0, mem, wav.Length);
+        return mem;
+    }
 
     public const int GWL_EXSTYLE = -20;
     public const int GWL_STYLE = -16;
