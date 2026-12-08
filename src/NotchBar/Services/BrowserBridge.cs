@@ -343,8 +343,11 @@ internal static class BrowserBridge
     public static string Str(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
 
+    // Chrome writes numbers past 2^31 (files over 2 GB) as decimals ("3000000000.0"): read those too.
     public static long Num(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out long n) ? n : 0;
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number
+            ? v.TryGetInt64(out long n) ? n : v.TryGetDouble(out double d) && double.IsFinite(d) ? (long)Math.Clamp(d, long.MinValue, long.MaxValue) : 0
+            : 0;
 
     public static bool Bool(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
