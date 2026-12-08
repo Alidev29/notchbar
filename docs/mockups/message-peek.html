@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NotchBar — لمحة الرسالة الجديدة</title>
+<style>
+:root{--g100:#f3f4f6;--g200:#e5e7eb;--g400:#9ca3af;--g500:#6b7280;--g600:#4b5563;--g900:#111827;--accent:#60a5fa;--ok:#4ade80;--bad:#f87171}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Segoe UI Variable Text","Segoe UI",Tahoma,system-ui,sans-serif;background:var(--g100);color:var(--g900);line-height:1.6}
+.wrap{max-width:1000px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:24px;font-weight:600}
+h2{font-size:18px;font-weight:600;margin:40px 0 4px}
+.lead{color:var(--g500);font-size:15px;margin-top:4px}
+.note{color:var(--g500);font-size:13px}
+.demos{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0}
+.demos button{font:inherit;font-size:13px;border:1px solid var(--g200);background:#fff;border-radius:999px;padding:5px 13px;cursor:pointer;color:var(--g600)}
+.demos button.on{background:var(--g900);color:#fff;border-color:var(--g900)}
+
+/* stage + notch */
+.stage{position:relative;height:270px;border-radius:16px;overflow:hidden;border:1px solid var(--g200);margin-top:12px;
+  background:radial-gradient(120% 90% at 70% 110%,#0ea5e9 0%,transparent 55%),radial-gradient(80% 80% at 10% 0%,#fde68a 0%,transparent 60%),linear-gradient(160deg,#e0f2fe,#7dd3fc 60%,#075985)}
+.win{position:absolute;inset:150px 70px 0;background:rgba(255,255,255,.92);border-radius:8px 8px 0 0}
+.win i{display:block;height:8px;border-radius:4px;background:var(--g200);margin:18px 22px 0}
+.caption{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);font-size:12px;color:#fff;background:rgba(0,0,0,.5);padding:4px 12px;border-radius:8px;white-space:nowrap}
+.notch{position:absolute;top:0;left:50%;transform:translateX(-50%);display:flex;direction:ltr}
+.ear{width:10px;height:10px}
+.ear.l{background:radial-gradient(circle at 0 100%,transparent 10px,#000 10.5px)}
+.ear.r{background:radial-gradient(circle at 100% 100%,transparent 10px,#000 10.5px)}
+.body{position:relative;width:92px;height:26px;background:#000;border-radius:0 0 14px 14px;overflow:hidden;color:#f9fafb;
+  transition:width .42s cubic-bezier(.34,1.3,.64,1),height .42s cubic-bezier(.34,1.3,.64,1),border-radius .3s}
+
+/* small notch: three slots */
+.sm{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 10px;gap:8px;font-size:12px}
+.slot{display:flex;align-items:center;gap:5px;min-width:16px}
+.time{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.thumb{width:16px;height:16px;border-radius:4px;background:linear-gradient(135deg,#f472b6,#8b5cf6)}
+.eq{display:flex;align-items:flex-end;gap:2px;height:12px}
+.eq b{width:2.5px;border-radius:1.25px;background:var(--accent);animation:eq .9s ease-in-out infinite alternate}
+.eq b:nth-child(2){animation-delay:-.3s}.eq b:nth-child(3){animation-delay:-.6s}
+@keyframes eq{from{height:4px}to{height:12px}}
+.ico{width:16px;height:16px;border-radius:50%;display:grid;place-items:center;font-size:10px;flex:none;font-weight:700}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.txt{white-space:nowrap}
+.num{font-variant-numeric:tabular-nums}
+
+/* expanded */
+.lg{position:absolute;inset:0;padding:10px 18px 12px;display:flex;flex-direction:column;direction:rtl}
+.head{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#9ca3af}
+.pills{display:flex;gap:4px;direction:ltr}
+.spill{display:flex;align-items:center;gap:4px;font-size:11px;background:rgba(255,255,255,.1);border-radius:999px;padding:0 8px;height:18px;color:#e5e7eb}
+.strip{direction:ltr;display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.08);border-radius:10px;padding:6px 10px;margin-top:8px;font-size:12px}
+.strip .t{unicode-bidi:plaintext;text-align:left;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.strip .bar{width:80px;height:4px;border-radius:2px;background:rgba(255,255,255,.15);overflow:hidden;flex:none}
+.strip .bar b{display:block;height:100%;background:var(--accent)}
+.strip .act{font-size:11px;border-radius:999px;padding:1px 10px;background:#f9fafb;color:#111827;font-weight:600;flex:none}
+.player{display:flex;align-items:center;gap:12px;flex:1}
+.bthumb{width:52px;height:52px;border-radius:10px;background:linear-gradient(135deg,#f472b6,#8b5cf6);flex:none}
+.tt{flex:1;min-width:0;direction:ltr;text-align:left}
+.tt b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tt span{font-size:12px;color:#9ca3af}
+.ctrl{display:flex;gap:6px;align-items:center;direction:ltr;font-size:12px}
+.ctrl i{font-style:normal;width:28px;text-align:center}
+.ctrl i.pp{width:34px;height:34px;border-radius:50%;background:#f9fafb;color:#111827;display:grid;place-items:center}
+.prog{height:4px;border-radius:2px;background:rgba(255,255,255,.15);overflow:hidden}
+.prog b{display:block;width:38%;height:100%;background:#f9fafb}
+.big-clock{flex:1;display:grid;place-items:center;font-size:30px;font-weight:600}
+.card{flex:1;display:flex;flex-direction:column;justify-content:center;gap:4px}
+.card .title{font-size:15px;font-weight:600}
+.card .sub{font-size:12px;color:#9ca3af}
+.card .btns{display:flex;gap:6px;margin-top:8px}
+.pill{font-size:12px;border-radius:999px;padding:4px 12px;background:rgba(255,255,255,.12)}
+.pill.main{background:#f9fafb;color:#111827;font-weight:600}
+.msgrow{display:flex;align-items:center;gap:8px;font-size:13px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.07)}
+.msgrow .n{margin-inline-start:auto;background:var(--accent);color:#0b1220;border-radius:999px;font-size:11px;padding:0 7px;font-weight:600}
+.app{width:20px;height:20px;border-radius:6px;display:grid;place-items:center;font-size:11px;font-weight:700;color:#fff;flex:none}
+
+/* settings */
+.row{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap;margin-top:12px}
+.settings{direction:rtl;background:#202020;color:#f3f4f6;border-radius:12px;padding:18px 20px 22px;width:600px;max-width:100%;box-shadow:0 10px 30px rgba(0,0,0,.18);font-size:14px}
+.sbar{display:flex;justify-content:space-between;font-size:12px;color:#a3a3a3;margin:-6px -6px 10px}
+.sec{font-size:14px;font-weight:600;margin:8px 2px 8px}
+.scard{background:#2b2b2b;border:1px solid #1d1d1d;border-radius:6px;padding:12px 14px;margin-bottom:4px;display:flex;gap:12px;align-items:center}
+.scard .grow{flex:1;min-width:0}
+.lbl{font-size:14px}
+.sub2{font-size:12px;color:#a3a3a3}
+.site{display:inline-block;font-size:11px;color:#d4d4d4;background:#1c1c1c;border:1px solid #3a3a3a;border-radius:4px;padding:0 6px;margin:4px 0 0 4px}
+.sw{display:flex;align-items:center;gap:10px;font-size:12px;color:#a3a3a3;cursor:pointer;user-select:none;flex:none}
+.sw .track{width:40px;height:20px;border-radius:10px;border:1px solid #cfcfcf;position:relative;transition:.15s}
+.sw .knob{position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:50%;background:#cfcfcf;transition:.15s}
+.sw.on .track{background:var(--accent);border-color:var(--accent)}
+.sw.on .knob{left:23px;background:#111}
+.status{display:flex;align-items:center;gap:8px;font-size:13px}
+.status i{width:8px;height:8px;border-radius:50%;background:#a3a3a3}
+.status.ok i{background:var(--ok)}
+.tbtn{font:inherit;font-size:12px;color:#f3f4f6;background:#1c1c1c;border:1px solid #3a3a3a;border-radius:4px;padding:4px 10px;cursor:pointer;flex:none}
+.tbtn:hover{background:#3d3d3d}
+.steps{margin-top:10px;font-size:13px;color:#d4d4d4;display:none}
+.steps.show{display:block}
+.steps li{margin:4px 18px 0 0}
+.steps code{direction:ltr;unicode-bidi:embed;font-family:Consolas,monospace;font-size:12px;background:#1c1c1c;border:1px solid #3a3a3a;border-radius:4px;padding:0 5px}
+.off{opacity:.45}
+
+/* brave illustration */
+.brave{width:340px;max-width:100%;background:#fff;border:1px solid var(--g200);border-radius:10px;overflow:hidden;direction:ltr;font-size:12px;box-shadow:0 10px 30px rgba(0,0,0,.08)}
+.bb{background:#f1f3f4;padding:7px 10px;border-bottom:1px solid var(--g200);font-family:Consolas,monospace;color:var(--g600)}
+.bt{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-bottom:1px solid #f3f4f6}
+.bt .dev{display:flex;align-items:center;gap:6px;color:var(--g600)}
+.mini{width:28px;height:15px;border-radius:8px;background:#fb542b;position:relative}
+.mini:after{content:"";position:absolute;right:2px;top:2px;width:11px;height:11px;border-radius:50%;background:#fff}
+.bbtn{border:1px solid #fb542b;color:#fb542b;border-radius:6px;padding:3px 9px;font-weight:600}
+.ext{display:flex;gap:10px;align-items:center;padding:12px}
+.ext .logo{width:32px;height:32px;border-radius:8px;background:#000;display:grid;place-items:center}
+.ext .logo b{width:18px;height:7px;background:#fff;border-radius:0 0 4px 4px}
+.ext small{color:var(--g500);display:block}
+.ask{background:#fff;border:1px solid var(--g200);border-radius:12px;padding:16px 18px;margin-top:14px;font-size:14px}
+.ask li{margin:6px 22px 0 0}
+.sm{direction:ltr}.sm .txt{unicode-bidi:plaintext}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>رسالة جديدة: لمحة على النوتش</h1>
+  <p class="lead">الحين الرسالة الجديدة تطلع نقطة بس. المقترح: لمحة 3 ثوانٍ زي «انتهى الرد»، وبعدها تبقى النقطة. الأزرار تشغّل كل حالة.</p>
+
+  <h2>على النوتش</h2>
+  <div class="demos" id="demos">
+    <button data-d="now">الحين (نقطة بس)</button>
+    <button data-d="peek">المقترح: رسالة وحدة</button>
+    <button data-d="burst">رسائل ورا بعض</button>
+    <button data-d="two">واتساب وتيليجرام</button>
+    <button data-d="media">ومقطع شغّال</button>
+    <button data-d="inside">وأنت في تبويب واتساب</button>
+  </div>
+  <div class="stage">
+    <div class="win"><i style="width:40%"></i><i style="width:70%"></i><i style="width:55%"></i></div>
+    <div class="notch"><div class="ear l"></div><div class="body" id="body"></div><div class="ear r"></div></div>
+    <div class="caption" id="cap">اختر حالة من الأعلى</div>
+  </div>
+
+  <h2>في الإعدادات</h2>
+  <p class="note">خيار صغير تحت «رسائل جديدة»، يشتغل فقط لما الميزة نفسها شغّالة.</p>
+  <div class="row"><div class="settings">
+    <div class="sec">من المتصفح</div>
+    <div class="scard"><div class="grow"><div class="lbl">رسائل جديدة</div><div class="sub2">نقطة صغيرة بجانب الساعة، والتفاصيل عندما يكبر النوتش. يحتاج التبويب مفتوحاً</div>
+      <span class="site">web.whatsapp.com</span><span class="site">web.telegram.org</span><span class="site">mail.google.com</span><span class="site">discord.com</span></div>
+      <div class="sw on"><span>تشغيل</span><div class="track"><div class="knob"></div></div></div></div>
+    <div class="scard" style="margin-right:24px"><div class="grow"><div class="lbl">لمحة عند كل رسالة</div><div class="sub2">يطلع اسم التطبيق وعدد الرسائل 3 ثوانٍ. لا يظهر اسم المرسل ولا نص الرسالة</div></div>
+      <div class="sw on"><span>تشغيل</span><div class="track"><div class="knob"></div></div></div></div>
+  </div></div>
+
+  <h2>القواعد</h2>
+  <div class="ask"><ol>
+    <li>اللمحة تطلع لما <b>يزيد</b> العدد بس، مو لما ينقص (لما تقرأ).</li>
+    <li>رسائل ورا بعض: <b>لمحة وحدة</b> والرقم يتحدث فيها، مو لمحة لكل رسالة. وبعدها ما تتكرر لنفس التطبيق قبل 30 ثانية.</li>
+    <li>لو أنت فاتح تبويب واتساب نفسه: ما تطلع لمحة.</li>
+    <li>الضغط على اللمحة ينقلك للتبويب.</li>
+    <li>ما فيها اسم المرسل ولا نص الرسالة: الإضافة تقرأ العدد من عنوان التبويب بس.</li>
+    <li>أولويتها مثل باقي اللمحات (انتهى الرد، GitHub): تاخذ النوتش الصغير 3 ثوانٍ وبعدها يرجع كما كان.</li>
+  </ol></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+document.querySelectorAll('.sw').forEach(s => s.onclick = () => { s.classList.toggle('on'); s.querySelector('span').textContent = s.classList.contains('on') ? 'تشغيل' : 'إيقاف'; });
+const body = $('body');
+const SM = (l, c, r) => `<div class="sm"><div class="slot">${l}</div><div class="slot">${c}</div><div class="slot">${r}</div></div>`;
+const T = t => `<span class="time">${t || '10:42'}</span>`;
+const ico = (bg, fg, ch) => `<span class="ico" style="background:${bg};color:${fg}">${ch}</span>`;
+const WA = ico('#22c55e','#fff','W'), TG = ico('#38bdf8','#fff','T');
+const DOT = '<span class="dot"></span>', THUMB = '<span class="thumb"></span>', EQ = '<span class="eq"><b></b><b></b><b></b></span>';
+let timers = [];
+function later(ms, f){ timers.push(setTimeout(f, ms)); }
+function stop(){ timers.forEach(clearTimeout); timers = []; }
+function small(html, cap, w){ body.style.width = w + 'px'; body.style.height = '26px'; body.innerHTML = html; if (cap) $('cap').textContent = cap; }
+const idle = (cap, dot) => small(SM('', T(), dot ? DOT : ''), cap, dot ? 110 : 92);
+const peek = (icon, text, cap) => small(SM(icon, `<span class="txt">${text}</span>`, T()), cap, 220);
+const D = {
+  now(){ idle('ما في رسائل…'); later(1200, () => idle('رسالة جديدة: نقطة بس (الحين)', true)); },
+  peek(){ idle('ما في رسائل…'); later(1200, () => peek(WA, 'واتساب · رسالة جديدة', 'لمحة 3 ثوانٍ، والضغط ينقلك للتبويب'));
+    later(4200, () => idle('بعدها تبقى النقطة لين تقرأ', true)); },
+  burst(){ idle('ما في رسائل…'); later(1000, () => peek(WA, 'واتساب · رسالة جديدة', 'أول رسالة'));
+    later(2000, () => peek(WA, 'واتساب · 2 رسائل جديدة', 'رسالة ثانية: نفس اللمحة، الرقم يتحدث'));
+    later(2800, () => peek(WA, 'واتساب · 3 رسائل جديدة', 'رسالة ثالثة: نفس اللمحة، الرقم يتحدث'));
+    later(5800, () => idle('خلصت اللمحة، والنقطة باقية. ما تتكرر لواتساب قبل 30 ثانية', true)); },
+  two(){ idle('ما في رسائل…'); later(1000, () => peek(WA, 'واتساب · رسالة جديدة', 'واتساب'));
+    later(4000, () => peek(TG, 'تيليجرام · رسالة جديدة', 'بعدها تيليجرام: لمحته الخاصة'));
+    later(7000, () => idle('نقطة وحدة للكل', true)); },
+  media(){ small(SM(THUMB, T(), EQ), 'مقطع شغّال…', 176);
+    later(1200, () => peek(WA, 'واتساب · رسالة جديدة', 'اللمحة تاخذ مكان المقطع 3 ثوانٍ'));
+    later(4200, () => small(SM(THUMB, T(), DOT + EQ), 'يرجع المقطع، والنقطة جنب الأعمدة', 190)); },
+  inside(){ idle('أنت داخل تبويب واتساب…'); later(1200, () => idle('ما تطلع لمحة: أنت شايف الرسالة')); },
+};
+document.querySelectorAll('#demos button').forEach(b => b.onclick = () => {
+  stop(); document.querySelectorAll('#demos button').forEach(x => x.classList.toggle('on', x === b)); D[b.dataset.d]();
+});
+idle('اختر حالة من الأعلى');
+</script>
+</body>
+</html>
