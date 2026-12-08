@@ -199,6 +199,10 @@ internal static class BrowserBridge
         internal readonly NamedPipeServerStream Pipe;
         internal readonly SemaphoreSlim WriteLock = new(1, 1);
         public string Browser { get; internal set; } = "";
+        /// <summary>Messages received from this browser (shown in the settings, to see that things arrive).</summary>
+        public int Received { get; internal set; }
+        /// <summary>The extension answered our switches: messages go both ways.</summary>
+        public bool BothWays { get; internal set; }
         internal Link(NamedPipeServerStream pipe) => Pipe = pipe;
     }
 
@@ -279,7 +283,9 @@ internal static class BrowserBridge
                 try { msg = JsonDocument.Parse(body).RootElement.Clone(); }
                 catch { continue; }
                 if (msg.ValueKind != JsonValueKind.Object) continue;
+                link.Received++;
                 if (Str(msg, "t") == "hello") link.Browser = Str(msg, "browser") is { Length: > 0 and <= 20 } b ? b : "";
+                if (Str(msg, "t") == "ack") link.BothWays = true;
                 Post(() => Message?.Invoke(link, msg));
             }
         }

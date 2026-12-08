@@ -123,10 +123,7 @@ public partial class SettingsWindow : Window
             Open(BrowserBridge.ExtensionDir);
         };
         Action linksChanged = UpdateBrowserStatus;
-        Action<BrowserBridge.Link, System.Text.Json.JsonElement> hello = (_, m) =>
-        {
-            if (BrowserBridge.Str(m, "t") == "hello") UpdateBrowserStatus();
-        };
+        Action<BrowserBridge.Link, System.Text.Json.JsonElement> hello = (_, _) => UpdateBrowserStatus();
         BrowserBridge.LinksChanged += linksChanged;
         BrowserBridge.Message += hello;
         Closed += (_, _) => { BrowserBridge.LinksChanged -= linksChanged; BrowserBridge.Message -= hello; };
@@ -187,7 +184,11 @@ public partial class SettingsWindow : Window
         var links = BrowserBridge.Links;
         bool on = links.Count > 0;
         string names = string.Join(", ", links.Select(l => l.Browser.Length > 0 ? l.Browser : Lang.T("المتصفح", "browser")).Distinct());
-        BrowserStatus.Text = on ? Lang.T("متصل · ", "Connected · ") + names
+        int got = links.Sum(l => l.Received);
+        string count = ClockFormat.Digits(Lang.T($" · وصلت {got} رسالة", $" · {got} messages received"), _s);
+        BrowserStatus.Text = on && links.Any(l => l.BothWays) ? Lang.T("متصل · ", "Connected · ") + names + count
+            : on ? Lang.T("متصل من جهة واحدة · ", "Half connected · ") + names + count
+                 + Lang.T(" · حدّث الإضافة ↻ في صفحة الإضافات", " · reload the extension ↻ on the extensions page")
             : _s.AnyBrowserFeature ? Lang.T("غير متصلة", "Not connected")
             : Lang.T("غير متصلة · شغّل ميزة تحت لتتصل", "Not connected · switch on a feature below");
         BrowserDot.Fill = on

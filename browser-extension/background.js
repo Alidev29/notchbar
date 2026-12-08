@@ -43,7 +43,7 @@ function setConfig(c) {
 
 function onHostMessage(msg) {
   if (!msg || typeof msg !== "object") return;
-  if (msg.t === "config") setConfig(msg);
+  if (msg.t === "config") { setConfig(msg); send({ t: "ack" }); } // lets the settings show that both ways work
   else if (msg.t === "focus" && Number.isInteger(msg.tab)) focusTab(msg.tab);
 }
 
