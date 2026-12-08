@@ -48,6 +48,11 @@ public partial class SettingsWindow : Window
         TimerSoundSwitch.IsChecked = _s.TimerSound;
         BatterySwitch.IsChecked = _s.ShowBattery;
         MicSwitch.IsChecked = _s.MicIndicator;
+        BrowserDlSwitch.IsChecked = _s.BrowserDownloads;
+        BrowserAiSwitch.IsChecked = _s.BrowserAiDone;
+        BrowserGhSwitch.IsChecked = _s.BrowserGitHub;
+        BrowserMeetSwitch.IsChecked = _s.BrowserMeetings;
+        BrowserMsgSwitch.IsChecked = _s.BrowserMessages;
         _loading = false;
 
         Wire(LangGroup, v => _s.Language = Enum.Parse<UiLanguage>(v));
@@ -103,6 +108,30 @@ public partial class SettingsWindow : Window
         };
         RefreshMods();
 
+        // from the browser
+        BrowserDlSwitch.Click += (_, _) => { _s.BrowserDownloads = BrowserDlSwitch.IsChecked == true; _s.Commit(); };
+        BrowserAiSwitch.Click += (_, _) => { _s.BrowserAiDone = BrowserAiSwitch.IsChecked == true; _s.Commit(); };
+        BrowserGhSwitch.Click += (_, _) => { _s.BrowserGitHub = BrowserGhSwitch.IsChecked == true; _s.Commit(); };
+        BrowserMeetSwitch.Click += (_, _) => { _s.BrowserMeetings = BrowserMeetSwitch.IsChecked == true; _s.Commit(); };
+        BrowserMsgSwitch.Click += (_, _) => { _s.BrowserMessages = BrowserMsgSwitch.IsChecked == true; _s.Commit(); };
+        BtnBrowserHow.Click += (_, _) =>
+            BrowserSteps.Visibility = BrowserSteps.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        BtnBrowserDone.Click += (_, _) => BrowserSteps.Visibility = Visibility.Collapsed;
+        BtnBrowserFolder.Click += (_, _) =>
+        {
+            BrowserBridge.ExtractExtension();
+            Open(BrowserBridge.ExtensionDir);
+        };
+        Action linksChanged = UpdateBrowserStatus;
+        Action<BrowserBridge.Link, System.Text.Json.JsonElement> hello = (_, m) =>
+        {
+            if (BrowserBridge.Str(m, "t") == "hello") UpdateBrowserStatus();
+        };
+        BrowserBridge.LinksChanged += linksChanged;
+        BrowserBridge.Message += hello;
+        Closed += (_, _) => { BrowserBridge.LinksChanged -= linksChanged; BrowserBridge.Message -= hello; };
+        UpdateBrowserStatus();
+
         DateSwitch.Click += (_, _) => { _s.ShowDate = DateSwitch.IsChecked == true; _s.Commit(); };
         StartupSwitch.Click += (_, _) => { _s.RunAtStartup = StartupSwitch.IsChecked == true; _s.Commit(); };
     }
@@ -132,6 +161,7 @@ public partial class SettingsWindow : Window
             Lang.Translate(this);
             if (IsLoaded) RefreshMods();
         }
+        UpdateBrowserStatus(); // also follows the switches ("switch on a feature")
         // the digits choice applies here too
         foreach (var c in DelayGroup.Children)
         {
@@ -149,6 +179,28 @@ public partial class SettingsWindow : Window
             int focus = int.Parse(tag);
             rb.Content = ClockFormat.Digits($"{focus} / {(focus >= 50 ? 10 : 5)}", _s) + Lang.T(" د", " min");
         }
+    }
+
+    /// <summary>"Connected · Brave", or how to get there.</summary>
+    void UpdateBrowserStatus()
+    {
+        var links = BrowserBridge.Links;
+        bool on = links.Count > 0;
+        string names = string.Join(", ", links.Select(l => l.Browser.Length > 0 ? l.Browser : Lang.T("المتصفح", "browser")).Distinct());
+        BrowserStatus.Text = on ? Lang.T("متصل · ", "Connected · ") + names
+            : _s.AnyBrowserFeature ? Lang.T("غير متصلة", "Not connected")
+            : Lang.T("غير متصلة · شغّل ميزة تحت لتتصل", "Not connected · switch on a feature below");
+        BrowserDot.Fill = on
+            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x4A, 0xDE, 0x80))
+            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xA3, 0xA3, 0xA3));
+        BtnBrowserHow.Content = on ? Lang.T("مساعدة", "Help") : Lang.T("طريقة التثبيت", "How to install");
+
+        BrowserStep1.Text = Lang.T("١. اضغط «فتح مجلد الإضافة» تحت.", "1. Click “Open extension folder” below.");
+        BrowserStep2.Text = Lang.T("٢. في Brave افتح brave://extensions وشغّل Developer mode (أعلى اليمين).",
+            "2. In Brave, open brave://extensions and turn on Developer mode (top right).");
+        BrowserStep3.Text = Lang.T("٣. اضغط Load unpacked واختر المجلد المفتوح.", "3. Click Load unpacked and choose the folder that opened.");
+        BrowserStep4.Text = Lang.T("٤. شغّل ميزة واحدة على الأقل هنا، وتظهر «متصل» خلال ثوانٍ. تعمل أيضاً على Chrome وEdge.",
+            "4. Switch on at least one feature here; “Connected” shows within seconds. Works on Chrome and Edge too.");
     }
 
     /// <summary>Lists of installed mods; called on open and whenever the mods folder changes.</summary>

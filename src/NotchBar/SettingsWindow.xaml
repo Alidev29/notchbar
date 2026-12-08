@@ -30,6 +30,22 @@
             <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
             <Setter Property="FontSize" Value="14"/>
         </Style>
+        <!-- A site name under a browser feature -->
+        <Style x:Key="SiteChip" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource SegBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SegBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="Padding" Value="6,0,6,1"/>
+            <Setter Property="Margin" Value="0,4,4,0"/>
+            <Setter Property="FlowDirection" Value="LeftToRight"/>
+            <Style.Resources>
+                <Style TargetType="TextBlock">
+                    <Setter Property="FontSize" Value="11"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Sub}"/>
+                </Style>
+            </Style.Resources>
+        </Style>
         <Style x:Key="Hint" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource Sub}"/>
             <Setter Property="FontSize" Value="12"/>
@@ -480,6 +496,100 @@
                     </StackPanel>
                 </DockPanel>
             </Border>
+
+            <TextBlock Style="{StaticResource Section}" Text="من المتصفح"/>
+
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <DockPanel>
+                        <Button x:Name="BtnBrowserHow" DockPanel.Dock="Right" Style="{StaticResource TextButton}" VerticalAlignment="Center" Content="طريقة التثبيت"/>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Style="{StaticResource Label}" Text="إضافة المتصفح"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                <Ellipse x:Name="BrowserDot" Width="8" Height="8" Fill="#A3A3A3" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="BrowserStatus" Style="{StaticResource Hint}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </DockPanel>
+                    <StackPanel x:Name="BrowserSteps" Margin="0,10,0,0" Visibility="Collapsed">
+                        <TextBlock x:Name="BrowserStep1" Style="{StaticResource Hint}" FontSize="13"/>
+                        <TextBlock x:Name="BrowserStep2" Style="{StaticResource Hint}" FontSize="13" Margin="0,4,0,0"/>
+                        <TextBlock x:Name="BrowserStep3" Style="{StaticResource Hint}" FontSize="13" Margin="0,4,0,0"/>
+                        <TextBlock x:Name="BrowserStep4" Style="{StaticResource Hint}" FontSize="13" Margin="0,4,0,0"/>
+                        <WrapPanel Margin="0,10,0,0">
+                            <Button x:Name="BtnBrowserFolder" Style="{StaticResource TextButton}" Margin="0,0,6,0" Content="فتح مجلد الإضافة"/>
+                            <Button x:Name="BtnBrowserDone" Style="{StaticResource TextButton}" Content="تم ✓"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <CheckBox x:Name="BrowserDlSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}"/>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Style="{StaticResource Label}" Text="تقدّم التنزيل"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="حلقة ونسبة أثناء التنزيل، و«تم التنزيل» عند الانتهاء"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <CheckBox x:Name="BrowserAiSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}"/>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Style="{StaticResource Label}" Text="انتهى الرد"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="تنبيه عندما ينتهي رد الذكاء الاصطناعي وأنت في نافذة أخرى"/>
+                        <WrapPanel Margin="0,4,0,0">
+                            <Border Style="{StaticResource SiteChip}"><TextBlock Text="claude.ai"/></Border>
+                            <Border Style="{StaticResource SiteChip}"><TextBlock Text="chatgpt.com"/></Border>
+                            <Border Style="{StaticResource SiteChip}"><TextBlock Text="gemini.google.com"/></Border>
+                        </WrapPanel>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <CheckBox x:Name="BrowserGhSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}"/>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Style="{StaticResource Label}" Text="GitHub"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="نجح البناء أو فشل، من صفحات Actions والطلبات المفتوحة"/>
+                        <WrapPanel Margin="0,4,0,0">
+                            <Border Style="{StaticResource SiteChip}"><TextBlock Text="github.com"/></Border>
+                        </WrapPanel>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <CheckBox x:Name="BrowserMeetSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}"/>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Style="{StaticResource Label}" Text="الاجتماع القادم"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="عدّ تنازلي قبل 10 دقائق، ويكبر النوتش قبل دقيقة. يحتاج تبويب التقويم مفتوحاً وتنبيهاته مفعّلة"/>
+                        <WrapPanel Margin="0,4,0,0">
+                            <Border Style="{StaticResource SiteChip}"><TextBlock Text="calendar.google.com"/></Border>
+                            <Border Style="{StaticResource SiteChip}"><TextBlock Text="outlook.live.com"/></Border>
+                            <Border Style="{StaticResource SiteChip}"><TextBlock Text="outlook.office.com"/></Border>
+                        </WrapPanel>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+                <DockPanel>
+                    <CheckBox x:Name="BrowserMsgSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}"/>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Style="{StaticResource Label}" Text="رسائل جديدة"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="نقطة صغيرة بجانب الساعة، والتفاصيل عندما يكبر النوتش. يحتاج التبويب مفتوحاً"/>
+                        <WrapPanel Margin="0,4,0,0">
+                            <Border Style="{StaticResource SiteChip}"><TextBlock Text="web.whatsapp.com"/></Border>
+                            <Border Style="{StaticResource SiteChip}"><TextBlock Text="web.telegram.org"/></Border>
+                            <Border Style="{StaticResource SiteChip}"><TextBlock Text="mail.google.com"/></Border>
+                            <Border Style="{StaticResource SiteChip}"><TextBlock Text="discord.com"/></Border>
+                        </WrapPanel>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <TextBlock Style="{StaticResource Hint}" Margin="2,8,0,0"
+                       Text="كل شيء يبقى في جهازك: المتصفح يرسل للنوتش مباشرة بدون إنترنت، ولا يُحفظ شيء. الإضافة تقرأ فقط المواقع المفعّلة هنا."/>
 
             <TextBlock Style="{StaticResource Section}" Text="السلوك"/>
 

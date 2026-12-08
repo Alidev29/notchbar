@@ -158,11 +158,12 @@ public partial class NotchWindow : Window
             _closeDelay.Stop();
             _autoShown = false; // opened by itself, now the user is here: normal hover rules
             _autoHide.Stop();
-            if (!_open && !PromptShown) StartOpen();
+            if (!_open && !PromptShown && _alert == null) StartOpen();
         };
         NotchRoot.MouseLeave += (_, _) => { _openDelay.Stop(); StartClose(); };
         NotchRoot.MouseLeftButtonUp += (_, e) =>
         {
+            if (!_open && !PromptShown && ClickAlert()) { e.Handled = true; return; }
             if (!_open && !PromptShown && !(e.OriginalSource is DependencyObject d && IsInside<ButtonBase>(d))) { _openDelay.Stop(); SetOpen(true); }
         };
         NotchRoot.MouseRightButtonUp += (_, e) => { e.Handled = true; ShowMenu(); };
@@ -206,6 +207,7 @@ public partial class NotchWindow : Window
 
         _timer.Alert += OnTimerAlert;
         BuildStatus();
+        InitBrowser();
         ETime.MouseLeftButtonUp += (_, e) => { e.Handled = true; ShowTimer(true); };
         BigTime.MouseLeftButtonUp += (_, e) => { e.Handled = true; ShowTimer(true); };
         BtnTimerClock.Click += (_, _) => ShowTimer(true);
@@ -336,7 +338,7 @@ public partial class NotchWindow : Window
         MixerTitle.FlowDirection = DevicesTitle.FlowDirection = dir;
         MixerTitle.HorizontalAlignment = DevicesTitle.HorizontalAlignment = side;
         MixerEmpty.FlowDirection = DeviceRows.FlowDirection = DevicesError.FlowDirection = dir;
-        BigDate.FlowDirection = EDate.FlowDirection = dir;
+        BigDate.FlowDirection = EDate.FlowDirection = CardDate.FlowDirection = dir;
     }
 
     void ApplySettings(bool animate)
@@ -350,11 +352,11 @@ public partial class NotchWindow : Window
         EarLeft.Visibility = EarRight.Visibility = m.Ears ? Visibility.Visible : Visibility.Collapsed;
         NotchRoot.Margin = new Thickness(0, m.Top, 0, 0);
         Collapsed.Margin = m.CollapsedPad;
-        ExpMedia.Margin = m.ExpandedPad;
+        ExpMedia.Margin = ExpCard.Margin = m.ExpandedPad;
         CTime.FontSize = m.TimeSize;
         CThumb.Width = CThumb.Height = m.ThumbSize;
         CThumb.CornerRadius = new CornerRadius(m.ThumbSize >= 18 ? 5 : 4);
-        EDate.Visibility = BigDate.Visibility = _s.ShowDate ? Visibility.Visible : Visibility.Collapsed;
+        EDate.Visibility = BigDate.Visibility = CardDate.Visibility = _s.ShowDate ? Visibility.Visible : Visibility.Collapsed;
         ETitle.Cursor = _s.ClickTitleOpensTab ? Cursors.Hand : null;
         RebuildTimerChoices();
         ReadBattery();
@@ -365,6 +367,8 @@ public partial class NotchWindow : Window
         _lastMinute = -1;
         UpdateClock();
         UpdateMediaContent();
+        UpdateActivity();
+        RebuildBrowser();
         ApplyLayout(animate);
         ApplyFullscreen(animate);
         UpdateInputMode();
@@ -380,7 +384,7 @@ public partial class NotchWindow : Window
     void UpdateInputMode()
     {
         if (_hwnd == IntPtr.Zero) return;
-        bool want = _s.ClickThrough && !_open && !PromptShown; // the prompt's buttons must be clickable
+        bool want = _s.ClickThrough && !_open && !PromptShown && _alert == null; // the prompt's buttons / an alert must be clickable
         if (want != _clickThrough)
         {
             Native.SetClickThrough(_hwnd, want);
@@ -465,6 +469,7 @@ public partial class NotchWindow : Window
             _autoShown = false;
             _autoHide.Stop();
         }
+        if (!open) BrowserNotchClosed();
         if (!open && _view != View.Player)
         {
             bool hadMixer = _view is View.Mixer or View.Devices;
@@ -586,11 +591,30 @@ public partial class NotchWindow : Window
             _mixerH = h;
             r = m.OpenRadius;
         }
+        else if (_open && media)
+        {
+            w = openW;
+            h = m.OpenH + _strips * StripH; // browser strips above the player
+            r = m.OpenRadius;
+        }
+        else if (_open && _card != CardKind.None)
+        {
+            w = m.OpenW;
+            h = CardHeight(m.OpenH);
+            r = m.OpenRadius;
+        }
         else if (_open)
         {
-            w = media ? openW : m.ClockW + (_clockStatusCount >= 3 ? 70 : _clockStatusCount == 2 ? 20 : 0);
-            h = media ? m.OpenH : m.ClockH + (_clockStatusCount > 0 ? 24 : 0);
+            w = m.ClockW + (_clockStatusCount >= 4 ? 110 : _clockStatusCount == 3 ? 70 : _clockStatusCount == 2 ? 20 : 0);
+            if (_strips > 0) w = Math.Max(w, 340);
+            h = m.ClockH + (_clockStatusCount > 0 ? 24 : 0) + _strips * StripH;
             r = m.OpenRadius;
+        }
+        else if (_act != ActKind.None)
+        {
+            w = Math.Max(media ? m.WMedia : m.W, _actW) + _collapsedExtra;
+            h = m.H;
+            r = m.Radius;
         }
         else
         {
@@ -626,6 +650,7 @@ public partial class NotchWindow : Window
             Grid.SetColumn(CTime, 1);
             CTime.HorizontalAlignment = HorizontalAlignment.Center;
         }
+        ApplyActivityVisibility();
 
         // cross-fade between small, player, clock and sound list
         int fade = animate ? 160 : 0;
@@ -634,9 +659,11 @@ public partial class NotchWindow : Window
         Fade(TimerPrompt, prompt ? 1 : 0, fade, prompt ? 140 : 0);
         bool player = _open && !mixer && !devices && !timer;
         Fade(ExpMedia, player && media ? 1 : 0, fade, inDelay);
-        Fade(ExpClock, player && !media ? 1 : 0, fade, inDelay);
-        Fade(BtnSoundsClock, player && !media ? 1 : 0, fade, inDelay);
-        Fade(BtnTimerClock, player && !media ? 1 : 0, fade, inDelay);
+        bool card = player && !media && _card != CardKind.None;
+        Fade(ExpCard, card ? 1 : 0, fade, inDelay);
+        Fade(ExpClock, player && !media && !card ? 1 : 0, fade, inDelay);
+        Fade(BtnSoundsClock, player && !media && !card ? 1 : 0, fade, inDelay);
+        Fade(BtnTimerClock, player && !media && !card ? 1 : 0, fade, inDelay);
         Fade(ExpTimer, timer ? 1 : 0, fade, inDelay);
         Fade(ExpMixer, mixer ? 1 : 0, fade, inDelay);
         Fade(ExpDevices, devices ? 1 : 0, fade, inDelay);
@@ -807,6 +834,7 @@ public partial class NotchWindow : Window
         if (_timer.Active || _timerWasActive) UpdateTimerDisplay();
         if (_tickCount % 20 == 1) ReadBattery();
         if (_tickCount % 2 == 0) ReadMic();
+        BrowserTick();
 
         // Safety net: if the pointer left before the window noticed it (possible right after
         // switching out of click-through), close anyway.
@@ -819,9 +847,9 @@ public partial class NotchWindow : Window
         _lastMinute = now.Minute;
         string t = ClockFormat.Time(now, _s);
         string d = ClockFormat.Date(now, _s);
-        ETime.Text = BigTime.Text = t;
+        ETime.Text = BigTime.Text = CardTime.Text = t;
         if (!_timer.Active) CTime.Text = t; // a running timer shows its countdown instead
-        EDate.Text = BigDate.Text = d;
+        EDate.Text = BigDate.Text = CardDate.Text = d;
     }
 
     void UpdateMediaContent()
@@ -930,7 +958,7 @@ public partial class NotchWindow : Window
     void UpdateEq()
     {
         bool run = CurrentShape == NotchShape.Attached && _media.HasMedia && _media.IsPlaying
-                   && !_open && !_tucked && IsVisible;
+                   && !_open && !_tucked && IsVisible && _act == ActKind.None;
         if (run == _eqRunning) return;
         _eqRunning = run;
         int i = 0;
@@ -1469,6 +1497,7 @@ public partial class NotchWindow : Window
         }
         bool changed = active != _timerWasActive || _timer.Waiting != _promptWasShown;
         _timerWasActive = active;
+        if (changed && _browser != null) UpdateActivity(); // a running timer comes before downloads
         if (_timer.Waiting != _promptWasShown)
         {
             _promptWasShown = _timer.Waiting;
@@ -1558,6 +1587,8 @@ public partial class NotchWindow : Window
         public required Button Mic;
         public required Path MicIcon;
         public required TextBlock MicText;
+        public required Button Msg;
+        public required TextBlock MsgText;
     }
 
     const string MicGlyph = "M12,2 A3,3 0 0 0 9,5 V11 A3,3 0 0 0 15,11 V5 A3,3 0 0 0 12,2 Z M5,10 H7 A5,5 0 0 0 17,10 H19 A7,7 0 0 1 13,16.9 V20 H16 V22 H8 V20 H11 V16.9 A7,7 0 0 1 5,10 Z";
@@ -1567,7 +1598,7 @@ public partial class NotchWindow : Window
     Power.Battery _battery;
     List<string> _micApps = new();
     bool _micMuted;
-    StatusPills _ePills = null!, _clockPills = null!;
+    StatusPills _ePills = null!, _clockPills = null!, _cardPills = null!;
     Ellipse _cMic = null!;
     FrameworkElement _cBatt = null!;
     Border _cBattFill = null!;
@@ -1578,6 +1609,7 @@ public partial class NotchWindow : Window
     {
         _ePills = MakePills(EStatus);
         _clockPills = MakePills(ClockStatus);
+        _cardPills = MakePills(CardStatus);
 
         _cMic = new Ellipse { Width = 7, Height = 7, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Fill = AlertBrush, Visibility = Visibility.Collapsed };
         var (batt, fill, _) = MakeBattery(14, 8);
@@ -1620,13 +1652,24 @@ public partial class NotchWindow : Window
         var mic = new Button { Style = pill, Content = mPanel, Visibility = Visibility.Collapsed };
         mic.Click += (_, _) => ToggleMic();
 
+        // new messages in the browser: a dot and the count
+        var gDot = new Ellipse { Width = 6, Height = 6, Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        gDot.SetResourceReference(Shape.FillProperty, "Accent");
+        var gText = new TextBlock { Margin = new Thickness(5, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var gPanel = new StackPanel { Orientation = Orientation.Horizontal };
+        gPanel.Children.Add(gDot);
+        gPanel.Children.Add(gText);
+        var msg = new Button { Style = pill, Content = gPanel, Visibility = Visibility.Collapsed };
+        msg.Click += (_, _) => ClickMessages();
+
         host.Children.Add(timer);
+        host.Children.Add(msg);
         host.Children.Add(battery);
         host.Children.Add(mic);
         return new StatusPills
         {
             Timer = timer, TimerText = tText, Battery = battery, BattFill = fill, BattBolt = bolt, BattText = bText,
-            Mic = mic, MicIcon = mIcon, MicText = mText,
+            Mic = mic, MicIcon = mIcon, MicText = mText, Msg = msg, MsgText = gText,
         };
     }
 
@@ -1697,11 +1740,16 @@ public partial class NotchWindow : Window
         bool mic = _s.MicIndicator && _micApps.Count > 0;
         bool timer = _timer.Active;
         string left = timer ? ClockFormat.Duration(RoundUp(_timer.Left), _s) : "";
+        int unread = _browser.UnreadTotal;
+        bool msg = unread > 0;
 
-        foreach (var p in new[] { _ePills, _clockPills })
+        foreach (var p in new[] { _ePills, _clockPills, _cardPills })
         {
-            // timer: always in the player's header (the way in); in the clock view only while running
-            bool showTimer = timer || p == _ePills;
+            // timer: always in the player's / card's header (the way in); in the clock view only while running
+            bool showTimer = timer || p != _clockPills;
+            p.Msg.Visibility = msg ? Visibility.Visible : Visibility.Collapsed;
+            p.MsgText.Text = ClockFormat.Digits(unread > 99 ? "99+" : unread.ToString(), _s);
+            p.Msg.ToolTip = msg ? MessagesTip() : null;
             p.Timer.Visibility = showTimer ? Visibility.Visible : Visibility.Collapsed;
             p.TimerText.Visibility = timer ? Visibility.Visible : Visibility.Collapsed;
             p.TimerText.Text = left;
@@ -1749,8 +1797,10 @@ public partial class NotchWindow : Window
         _cBatt.Visibility = cBatt ? Visibility.Visible : Visibility.Collapsed;
         if (cBatt) PaintBattery(_cBattFill, 14 - 4);
 
-        double extra = (mic ? 13 : 0) + (cBatt ? 22 : 0);
-        int clockCount = (timer ? 1 : 0) + (batt ? 1 : 0) + (mic ? 1 : 0);
+        _cMsg.Visibility = msg ? Visibility.Visible : Visibility.Collapsed;
+
+        double extra = (mic ? 13 : 0) + (cBatt ? 22 : 0) + (msg ? 12 : 0);
+        int clockCount = (timer ? 1 : 0) + (batt ? 1 : 0) + (mic ? 1 : 0) + (msg ? 1 : 0);
         if (force || extra != _collapsedExtra || clockCount != _clockStatusCount)
         {
             _collapsedExtra = extra;

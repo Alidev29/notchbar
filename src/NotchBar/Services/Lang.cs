@@ -115,6 +115,25 @@ internal static class Lang
         ["المايكروفون"] = "Microphone",
         ["نقطة حمراء عندما يستخدم برنامج المايكروفون، مع زر للكتم"] = "A red dot while an app uses the microphone, with a mute button",
 
+        ["من المتصفح"] = "From the browser",
+        ["إضافة المتصفح"] = "Browser extension",
+        ["طريقة التثبيت"] = "How to install",
+        ["فتح مجلد الإضافة"] = "Open extension folder",
+        ["تم ✓"] = "Done ✓",
+        ["تقدّم التنزيل"] = "Download progress",
+        ["حلقة ونسبة أثناء التنزيل، و«تم التنزيل» عند الانتهاء"] = "A ring and a percentage while downloading, and “Downloaded” when done",
+        ["انتهى الرد"] = "Reply finished",
+        ["تنبيه عندما ينتهي رد الذكاء الاصطناعي وأنت في نافذة أخرى"] = "A heads-up when an AI reply finishes while you're in another window",
+        ["نجح البناء أو فشل، من صفحات Actions والطلبات المفتوحة"] = "Build passed or failed, from open Actions and pull request pages",
+        ["الاجتماع القادم"] = "Next meeting",
+        ["عدّ تنازلي قبل 10 دقائق، ويكبر النوتش قبل دقيقة. يحتاج تبويب التقويم مفتوحاً وتنبيهاته مفعّلة"] =
+            "A countdown from 10 minutes before; the notch opens a minute before. Needs the calendar tab open with its notifications on",
+        ["رسائل جديدة"] = "New messages",
+        ["نقطة صغيرة بجانب الساعة، والتفاصيل عندما يكبر النوتش. يحتاج التبويب مفتوحاً"] =
+            "A small dot next to the clock, details when the notch opens. Needs the tab open",
+        ["كل شيء يبقى في جهازك: المتصفح يرسل للنوتش مباشرة بدون إنترنت، ولا يُحفظ شيء. الإضافة تقرأ فقط المواقع المفعّلة هنا."] =
+            "Everything stays on your PC: the browser talks to the notch directly, without the internet, and nothing is saved. The extension only reads the sites switched on here.",
+
         ["الإضافات"] = "Mods",
         ["شكل النوتش"] = "Notch shape",
         ["إضافة تغيّر حجم النوتش وزواياه وألوانه"] = "A mod that changes the notch's size, corners and colors",
