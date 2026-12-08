@@ -54,17 +54,26 @@ internal static class BrowserBridge
     {
         // The browser's pipes, straight from Windows (NotchBar is a window app: the Console helpers
         // assume a console and may not see them).
-        var inH = new Microsoft.Win32.SafeHandles.SafeFileHandle(GetStdHandle(-10), ownsHandle: false);
-        var outH = new Microsoft.Win32.SafeHandles.SafeFileHandle(GetStdHandle(-11), ownsHandle: false);
-        Log.Info($"browser helper started · in: {Describe(inH)} · out: {Describe(outH)}");
-        if (inH.IsInvalid || outH.IsInvalid) { Log.Info("browser helper: the browser gave no pipes, stopping"); return 1; }
         Stream stdin, stdout;
-        try
+        if (!OperatingSystem.IsWindows())
         {
-            stdin = new FileStream(inH, FileAccess.Read, 1, inH.IsAsync);
-            stdout = new FileStream(outH, FileAccess.Write, 1, outH.IsAsync);
+            // only for testing the relay elsewhere
+            stdin = Console.OpenStandardInput();
+            stdout = Console.OpenStandardOutput();
         }
-        catch (Exception ex) { Log.Error("browser helper streams", ex); return 1; }
+        else
+        {
+            var inH = new Microsoft.Win32.SafeHandles.SafeFileHandle(GetStdHandle(-10), ownsHandle: false);
+            var outH = new Microsoft.Win32.SafeHandles.SafeFileHandle(GetStdHandle(-11), ownsHandle: false);
+            Log.Info($"browser helper started · in: {Describe(inH)} · out: {Describe(outH)}");
+            if (inH.IsInvalid || outH.IsInvalid) { Log.Info("browser helper: the browser gave no pipes, stopping"); return 1; }
+            try
+            {
+                stdin = new FileStream(inH, FileAccess.Read, 1, inH.IsAsync);
+                stdout = new FileStream(outH, FileAccess.Write, 1, outH.IsAsync);
+            }
+            catch (Exception ex) { Log.Error("browser helper streams", ex); return 1; }
+        }
         int fromBrowser = 0, toBrowser = 0;
 
         // Nothing from the browser soon after start: it gave up on us; don't linger connected to the notch.
@@ -75,8 +84,11 @@ internal static class BrowserBridge
             Environment.Exit(2);
         }, null, 15000, Timeout.Infinite);
 
-        var gate = new object();
-        NamedPipeClientStream? pipe = null;
+        // Reading and writing never wait on each other: one thread reads the notch, one writes to it,
+        // and the browser's messages queue between. (Both sides used to write first and then read; with
+        // Windows pipes a write can wait until the other side reads, so both waited for ever.)
+        var queue = new System.Collections.Concurrent.BlockingCollection<byte[]>(256);
+        NamedPipeClientStream? current = null;
         byte[]? hello = null; // replayed when the notch starts after the browser
         bool logged = false;
 
@@ -87,17 +99,27 @@ internal static class BrowserBridge
                 NamedPipeClientStream? p = null;
                 try
                 {
-                    // Asynchronous (overlapped) on purpose: this thread waits in a read on the pipe while the main
-                    // thread writes to it. On a plain Windows handle the write would wait for that read to finish,
-                    // i.e. for the notch to say something, so the browser's messages never got through.
                     p = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
                     p.Connect(3000);
                     Log.Info("browser helper: connected to the notch");
-                    lock (gate)
+                    var conn = p;
+                    while (queue.TryTake(out _)) { } // messages from before this connection are old news
+                    Volatile.Write(ref current, conn);
+                    new Thread(() =>
                     {
-                        pipe = p;
-                        if (hello != null) WriteFrame(p, hello);
-                    }
+                        try
+                        {
+                            if (Volatile.Read(ref hello) is { } h) WriteFrame(conn, h);
+                            foreach (var f in queue.GetConsumingEnumerable())
+                            {
+                                if (Volatile.Read(ref current) != conn) break;
+                                WriteFrame(conn, f);
+                            }
+                        }
+                        catch { /* the reader notices and reconnects */ }
+                        try { conn.Dispose(); } catch { }
+                    }) { IsBackground = true }.Start();
+
                     while (ReadFrame(p) is { } frame)
                     {
                         lock (stdout) WriteFrame(stdout, frame);
@@ -110,8 +132,8 @@ internal static class BrowserBridge
                     if (!logged) Log.Error("browser helper", ex); // once, not every retry
                     logged = true;
                 }
-                lock (gate) pipe = null;
-                p?.Dispose();
+                Volatile.Write(ref current, null);
+                try { p?.Dispose(); } catch { }
                 Thread.Sleep(2000);
             }
         }) { IsBackground = true };
@@ -120,12 +142,13 @@ internal static class BrowserBridge
         while (ReadFrame(stdin) is { } frame)
         {
             if (Interlocked.Increment(ref fromBrowser) == 1) Log.Info($"browser helper: first message from the browser ({frame.Length} bytes)");
-            if (hello == null && Encoding.UTF8.GetString(frame).Contains("\"hello\"", StringComparison.Ordinal)) hello = frame;
-            lock (gate)
+            if (hello == null && Encoding.UTF8.GetString(frame).Contains("\"hello\"", StringComparison.Ordinal))
             {
-                try { if (pipe is { IsConnected: true }) WriteFrame(pipe, frame); }
-                catch { /* reconnects */ }
+                Volatile.Write(ref hello, frame); // sent first on every later connection
+                if (Volatile.Read(ref current) != null) queue.TryAdd(frame); // and now, if already connected
+                continue;
             }
+            if (Volatile.Read(ref current) != null) queue.TryAdd(frame); // full (notch busy) or not connected: dropped
         }
         Log.Info($"browser helper: the browser closed the connection · from browser {fromBrowser} · to browser {toBrowser}");
         watchdog.Dispose();
@@ -294,8 +317,9 @@ internal static class BrowserBridge
             NamedPipeServerStream server;
             try
             {
+                // real buffers, so a write never has to wait for the other side to read
                 server = new NamedPipeServerStream(PipeName, PipeDirection.InOut, 8, PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, 64 * 1024, 64 * 1024);
             }
             catch (Exception ex)
             {
@@ -316,7 +340,7 @@ internal static class BrowserBridge
         Post(() => LinksChanged?.Invoke());
         try
         {
-            if (Config != null) await SendAsync(link, Config());
+            if (Config != null) _ = SendAsync(link, Config()); // not awaited: start reading at once
             var head = new byte[4];
             while (!ct.IsCancellationRequested)
             {
