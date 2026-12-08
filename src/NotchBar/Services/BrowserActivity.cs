@@ -1,0 +1,238 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace NotchBar.Services;
+
+/// <summary>
+/// What the browser told us, kept in memory only: downloads, "done" alerts, the next meeting and
+/// unread counts. Messages for a feature that is switched off are ignored here as well as in the extension.
+/// </summary>
+internal sealed class BrowserActivity
+{
+    readonly AppSettings _s;
+
+    public BrowserActivity(AppSettings s)
+    {
+        _s = s;
+        BrowserBridge.Message += OnMessage;
+        BrowserBridge.LinksChanged += () =>
+        {
+            // a browser closed: forget what came from it
+            var alive = BrowserBridge.Links.ToHashSet();
+            bool changed = _downloads.RemoveAll(d => !alive.Contains(d.Link)) > 0;
+            changed |= _unread.RemoveAll(u => !alive.Contains(u.Link)) > 0;
+            if (Meeting != null && !alive.Contains(Meeting.Link)) { Meeting = null; changed = true; }
+            if (changed) Changed?.Invoke();
+        };
+    }
+
+    /// <summary>Anything shown on the notch changed.</summary>
+    public event Action? Changed;
+    /// <summary>A moment to show briefly (done, passed, failed, downloaded).</summary>
+    public event Action<BrowserAlert>? Alert;
+
+    // ---------------------------------------------------------------- downloads
+
+    public sealed class Download
+    {
+        public BrowserBridge.Link Link = null!;
+        public int Id;
+        public string Name = "";
+        public string Path = "";
+        public long Received, Total;
+        public bool Paused;
+        public double Fraction => Total > 0 ? Math.Clamp((double)Received / Total, 0, 1) : 0;
+    }
+
+    readonly List<Download> _downloads = new();
+    public IReadOnlyList<Download> Downloads => _downloads;
+
+    /// <summary>All running downloads together, 0 … 1 (0 when sizes are unknown).</summary>
+    public double DownloadFraction
+    {
+        get
+        {
+            long total = _downloads.Sum(d => d.Total), got = _downloads.Sum(d => d.Received);
+            return total > 0 ? Math.Clamp((double)got / total, 0, 1) : 0;
+        }
+    }
+
+    // ---------------------------------------------------------------- meeting
+
+    public sealed class MeetingInfo
+    {
+        public BrowserBridge.Link Link = null!;
+        public int Tab;
+        public string Title = "";
+        public DateTime Start;
+    }
+
+    public MeetingInfo? Meeting { get; private set; }
+
+    /// <summary>"Hide" on the meeting card.</summary>
+    public void DismissMeeting()
+    {
+        if (Meeting == null) return;
+        Meeting = null;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Called once a second: the meeting has started a while ago, stop showing it.</summary>
+    public void Tick()
+    {
+        if (Meeting != null && DateTime.Now > Meeting.Start.AddMinutes(2)) { Meeting = null; Changed?.Invoke(); }
+    }
+
+    // ---------------------------------------------------------------- unread
+
+    public sealed class Unread
+    {
+        public BrowserBridge.Link Link = null!;
+        public int Tab;
+        public string Site = "";
+        public int Count;
+    }
+
+    readonly List<Unread> _unread = new();
+    public IReadOnlyList<Unread> UnreadSites => _unread.Where(u => u.Count > 0).ToList();
+    public int UnreadTotal => _unread.Sum(u => u.Count);
+
+    // ---------------------------------------------------------------- messages
+
+    void OnMessage(BrowserBridge.Link link, JsonElement m)
+    {
+        int tab = (int)BrowserBridge.Num(m, "tab");
+        switch (BrowserBridge.Str(m, "t"))
+        {
+            case "downloads" when _s.BrowserDownloads:
+                OnDownloads(link, m);
+                break;
+
+            case "done" when _s.BrowserAiDone:
+                string site = Clip(BrowserBridge.Str(m, "site"), 30);
+                Alert?.Invoke(new BrowserAlert(AlertKind.AiDone, site, link, tab, null));
+                break;
+
+            case "ci" when _s.BrowserGitHub:
+                string state = BrowserBridge.Str(m, "state");
+                if (state is "success" or "failure")
+                    Alert?.Invoke(new BrowserAlert(state == "success" ? AlertKind.CiPassed : AlertKind.CiFailed,
+                        Clip(BrowserBridge.Str(m, "repo"), 60), link, tab, null));
+                break;
+
+            case "meeting" when _s.BrowserMeetings:
+                OnMeeting(link, tab, BrowserBridge.Str(m, "title"), BrowserBridge.Str(m, "body"));
+                break;
+
+            case "unread" when _s.BrowserMessages:
+                string name = Clip(BrowserBridge.Str(m, "site"), 30);
+                int count = (int)Math.Clamp(BrowserBridge.Num(m, "count"), 0, 999);
+                var u = _unread.FirstOrDefault(x => x.Link == link && x.Site == name);
+                if (u == null) _unread.Add(u = new Unread { Link = link, Site = name });
+                if (u.Count != count || u.Tab != tab)
+                {
+                    u.Count = count;
+                    u.Tab = tab;
+                    Changed?.Invoke();
+                }
+                break;
+        }
+    }
+
+    void OnDownloads(BrowserBridge.Link link, JsonElement m)
+    {
+        if (!m.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array) return;
+        foreach (var it in items.EnumerateArray().Take(50))
+        {
+            int id = (int)BrowserBridge.Num(it, "id");
+            string state = BrowserBridge.Str(it, "state");
+            var d = _downloads.FirstOrDefault(x => x.Link == link && x.Id == id);
+            if (state == "in_progress")
+            {
+                if (d == null) _downloads.Add(d = new Download { Link = link, Id = id });
+                d.Name = Clip(BrowserBridge.Str(it, "name"), 120);
+                d.Received = Math.Max(0, BrowserBridge.Num(it, "received"));
+                d.Total = Math.Max(0, BrowserBridge.Num(it, "total"));
+                d.Paused = BrowserBridge.Bool(it, "paused");
+            }
+            else if (d != null)
+            {
+                _downloads.Remove(d);
+                d.Path = BrowserBridge.Str(it, "path");
+                Alert?.Invoke(new BrowserAlert(state == "complete" ? AlertKind.Downloaded : AlertKind.DownloadFailed,
+                    d.Name, link, 0, state == "complete" ? d.Path : null));
+            }
+        }
+        Changed?.Invoke();
+    }
+
+    // Reminder notifications say when the meeting starts in many ways ("11:00 – 11:30", "11am",
+    // "١١:٠٠ م", "Now", "in 10 minutes"…). Read what we can; a reminder with no time is taken as the
+    // usual 10 minutes before.
+    void OnMeeting(BrowserBridge.Link link, int tab, string title, string body)
+    {
+        title = Clip(title, 120);
+        if (title.Length == 0) return;
+        var now = DateTime.Now;
+        string text = ToLatinDigits(body + " " + title);
+        DateTime start;
+
+        var mins = Regex.Match(text, @"(?:in|بعد|خلال)\s*(\d{1,2})\s*(?:min|دقيقة|دقائق|د\b)", RegexOptions.IgnoreCase);
+        var clock = Regex.Match(text, @"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.|ص|م)?(?=\s|$|–|-|,)", RegexOptions.IgnoreCase);
+        if (Regex.IsMatch(text, @"\b(now|الآن|الان)\b", RegexOptions.IgnoreCase)) start = now;
+        else if (mins.Success) start = now.AddMinutes(int.Parse(mins.Groups[1].Value, CultureInfo.InvariantCulture));
+        else if (clock.Success && (clock.Groups[2].Success || clock.Groups[3].Success))
+        {
+            int h = int.Parse(clock.Groups[1].Value, CultureInfo.InvariantCulture);
+            int mm = clock.Groups[2].Success ? int.Parse(clock.Groups[2].Value, CultureInfo.InvariantCulture) : 0;
+            string ap = clock.Groups[3].Value.ToLowerInvariant();
+            if ((ap.StartsWith('p') || ap == "م") && h < 12) h += 12;
+            if ((ap.StartsWith('a') || ap == "ص") && h == 12) h = 0;
+            if (h > 23 || mm > 59) start = now.AddMinutes(10);
+            else
+            {
+                start = now.Date.AddHours(h).AddMinutes(mm);
+                // no am/pm and the time already passed: the afternoon one
+                if (ap.Length == 0 && start < now.AddMinutes(-5) && h < 12) start = start.AddHours(12);
+            }
+        }
+        else start = now.AddMinutes(10);
+
+        if (start < now.AddMinutes(-5) || start > now.AddHours(2)) return; // not a reminder for something soon
+        Meeting = new MeetingInfo { Link = link, Tab = tab, Title = title, Start = start };
+        Changed?.Invoke();
+    }
+
+    /// <summary>Forget everything (a feature was switched off).</summary>
+    public void Clear(AppSettings s)
+    {
+        bool changed = false;
+        if (!s.BrowserDownloads && _downloads.Count > 0) { _downloads.Clear(); changed = true; }
+        if (!s.BrowserMeetings && Meeting != null) { Meeting = null; changed = true; }
+        if (!s.BrowserMessages && _unread.Count > 0) { _unread.Clear(); changed = true; }
+        if (changed) Changed?.Invoke();
+    }
+
+    static string Clip(string s, int max)
+    {
+        s = s.Replace('\n', ' ').Replace('\r', ' ').Trim();
+        return s.Length > max ? s[..max] : s;
+    }
+
+    static string ToLatinDigits(string s)
+    {
+        var chars = s.ToCharArray();
+        for (int i = 0; i < chars.Length; i++)
+            if (chars[i] is >= '٠' and <= '٩') chars[i] = (char)('0' + (chars[i] - '٠'));
+        return new string(chars);
+    }
+}
+
+internal enum AlertKind { AiDone, CiPassed, CiFailed, Downloaded, DownloadFailed }
+
+/// <summary>A short moment on the notch. Clicking it focuses <see cref="Tab"/> or opens <see cref="Path"/>.</summary>
+internal sealed record BrowserAlert(AlertKind Kind, string Text, BrowserBridge.Link? Link, int Tab, string? Path);

@@ -7,6 +7,11 @@ namespace NotchBar.Services;
 /// <summary>The few Win32 calls the app needs.</summary>
 internal static class Native
 {
+    [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int processId);
+
+    /// <summary>Let another process (the browser) bring its window to the front after a click on the notch.</summary>
+    public static void AllowAnyForeground() => AllowSetForegroundWindow(-1);
+
     /// <summary>Windows' notification sound (follows the user's sound scheme and volume).</summary>
     public static void Chime() => MessageBeep(0x40 /* MB_ICONASTERISK */);
     [DllImport("user32.dll")] static extern bool MessageBeep(uint type);

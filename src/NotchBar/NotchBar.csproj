@@ -33,6 +33,7 @@
   <ItemGroup>
     <EmbeddedResource Include="..\..\mods\**\*" LogicalName="mods/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\docs\MODS.md" LogicalName="mods/README.txt" />
+    <EmbeddedResource Include="..\..\browser-extension\**\*" LogicalName="browser-extension/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

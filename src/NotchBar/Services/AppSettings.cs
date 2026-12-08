@@ -50,6 +50,20 @@ public sealed class AppSettings
     public bool MicIndicator { get; set; } = true;
     public const int DefaultOpacity = 100;
 
+    // From the browser (the NotchBar extension in Brave / Chrome / Edge). All off until chosen.
+    /// <summary>Download progress, and "downloaded" when done.</summary>
+    public bool BrowserDownloads { get; set; }
+    /// <summary>An AI chat (Claude, ChatGPT, Gemini) finished its answer while you were elsewhere.</summary>
+    public bool BrowserAiDone { get; set; }
+    /// <summary>GitHub checks passed or failed.</summary>
+    public bool BrowserGitHub { get; set; }
+    /// <summary>Countdown to the next meeting from calendar reminders.</summary>
+    public bool BrowserMeetings { get; set; }
+    /// <summary>A dot for unread messages (WhatsApp, Telegram, Gmail, Discord).</summary>
+    public bool BrowserMessages { get; set; }
+    [JsonIgnore] public bool AnyBrowserFeature =>
+        BrowserDownloads || BrowserAiDone || BrowserGitHub || BrowserMeetings || BrowserMessages;
+
     /// <summary>Folder name of the mod whose shape and colours are used (null: none).</summary>
     public string? ActiveSkin { get; set; }
     /// <summary>Folder name of the mod drawn behind the notch's content (null: none).</summary>

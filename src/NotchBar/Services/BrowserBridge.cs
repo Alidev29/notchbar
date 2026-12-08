@@ -1,0 +1,334 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Pipes;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace NotchBar.Services;
+
+/// <summary>
+/// The local link between the NotchBar browser extension and the notch.
+///
+/// Brave / Chrome / Edge start "NotchBar.exe chrome-extension://…/" as a native-messaging helper
+/// (see <see cref="RunRelay"/>): it copies the extension's messages to a named pipe that the running
+/// notch listens on, and the notch's replies back. The pipe only accepts the same Windows user, and
+/// the browser only lets our extension (fixed ID) start the helper. Nothing goes over the network.
+/// </summary>
+internal static class BrowserBridge
+{
+    public const string HostName = "com.notchbar.bridge";
+    public const string ExtensionId = "kmaiagcdjedadekeiehigajmdeodhnjj";
+    const int MaxFrame = 1024 * 1024;
+
+    static string PipeName => $"NotchBar.Browser.{Process.GetCurrentProcess().SessionId}";
+
+    static readonly string Root = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NotchBar", "browser");
+
+    /// <summary>Folder to choose in the browser's "Load unpacked".</summary>
+    public static readonly string ExtensionDir = Path.Combine(Root, "extension");
+
+    static readonly string[] RegistryKeys =
+    {
+        @"Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\" + HostName,
+        @"Software\Google\Chrome\NativeMessagingHosts\" + HostName,
+        @"Software\Microsoft\Edge\NativeMessagingHosts\" + HostName,
+        @"Software\Chromium\NativeMessagingHosts\" + HostName,
+    };
+
+    // ================================================================== helper process (started by the browser)
+
+    public static bool IsRelayLaunch(string[] args) =>
+        args.Any(a => a.StartsWith("chrome-extension://", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Copy messages between the browser (stdin / stdout) and the notch (pipe) until the browser closes.</summary>
+    public static int RunRelay()
+    {
+        using var stdin = Console.OpenStandardInput();
+        using var stdout = Console.OpenStandardOutput();
+        var gate = new object();
+        NamedPipeClientStream? pipe = null;
+        byte[]? hello = null; // replayed when the notch starts after the browser
+
+        var fromNotch = new Thread(() =>
+        {
+            while (true)
+            {
+                NamedPipeClientStream? p = null;
+                try
+                {
+                    p = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.CurrentUserOnly);
+                    p.Connect(3000);
+                    lock (gate)
+                    {
+                        pipe = p;
+                        if (hello != null) WriteFrame(p, hello);
+                    }
+                    while (ReadFrame(p) is { } frame)
+                        lock (stdout) WriteFrame(stdout, frame);
+                }
+                catch { /* the notch isn't running (yet) */ }
+                lock (gate) pipe = null;
+                p?.Dispose();
+                Thread.Sleep(2000);
+            }
+        }) { IsBackground = true };
+        fromNotch.Start();
+
+        while (ReadFrame(stdin) is { } frame)
+        {
+            if (hello == null && Encoding.UTF8.GetString(frame).Contains("\"hello\"", StringComparison.Ordinal)) hello = frame;
+            lock (gate)
+            {
+                try { if (pipe is { IsConnected: true }) WriteFrame(pipe, frame); }
+                catch { /* reconnects */ }
+            }
+        }
+        return 0; // the browser closed the connection
+    }
+
+    // Chrome's native-messaging frames: 4-byte little-endian length, then UTF-8 JSON. The pipe uses the same.
+    static byte[]? ReadFrame(Stream s)
+    {
+        var head = new byte[4];
+        if (!ReadExactly(s, head)) return null;
+        int n = BitConverter.ToInt32(head, 0);
+        if (n < 0 || n > MaxFrame) return null;
+        var body = new byte[n];
+        return ReadExactly(s, body) ? body : null;
+    }
+
+    static bool ReadExactly(Stream s, byte[] buf)
+    {
+        int got = 0;
+        while (got < buf.Length)
+        {
+            int r = s.Read(buf, got, buf.Length - got);
+            if (r <= 0) return false;
+            got += r;
+        }
+        return true;
+    }
+
+    static void WriteFrame(Stream s, byte[] body)
+    {
+        s.Write(BitConverter.GetBytes(body.Length), 0, 4);
+        s.Write(body, 0, body.Length);
+        s.Flush();
+    }
+
+    // ================================================================== registration
+
+    /// <summary>Tell the browsers where the helper is (only while a browser feature is on).</summary>
+    public static void Register(bool on)
+    {
+        string manifest = Path.Combine(Root, HostName + ".json");
+        try
+        {
+            if (on)
+            {
+                Directory.CreateDirectory(Root);
+                var json = new
+                {
+                    name = HostName,
+                    description = "NotchBar: shows browser updates on the notch",
+                    path = Environment.ProcessPath,
+                    type = "stdio",
+                    allowed_origins = new[] { $"chrome-extension://{ExtensionId}/" },
+                };
+                File.WriteAllText(manifest, JsonSerializer.Serialize(json, new JsonSerializerOptions { WriteIndented = true }));
+                foreach (string key in RegistryKeys)
+                {
+                    using var k = Registry.CurrentUser.CreateSubKey(key);
+                    k.SetValue("", manifest);
+                }
+            }
+            else
+            {
+                foreach (string key in RegistryKeys) Registry.CurrentUser.DeleteSubKeyTree(key, false);
+                if (File.Exists(manifest)) File.Delete(manifest);
+            }
+        }
+        catch (Exception ex) { Log.Error("browser register", ex); }
+    }
+
+    /// <summary>Write the extension's files (bundled in NotchBar.exe) where the browser can load them.</summary>
+    public static void ExtractExtension()
+    {
+        try
+        {
+            var asm = Assembly.GetExecutingAssembly();
+            string full = Path.GetFullPath(ExtensionDir);
+            foreach (string res in asm.GetManifestResourceNames())
+            {
+                string name = res.Replace('\\', '/');
+                if (!name.StartsWith("browser-extension/", StringComparison.Ordinal)) continue;
+                string target = Path.GetFullPath(Path.Combine(ExtensionDir, name["browser-extension/".Length..].Replace('/', Path.DirectorySeparatorChar)));
+                if (!target.StartsWith(full, StringComparison.OrdinalIgnoreCase)) continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                using var src = asm.GetManifestResourceStream(res);
+                if (src == null) continue;
+                using var dst = File.Create(target);
+                src.CopyTo(dst);
+            }
+        }
+        catch (Exception ex) { Log.Error("browser extension files", ex); }
+    }
+
+    // ================================================================== pipe server (in the notch)
+
+    public sealed class Link
+    {
+        internal readonly NamedPipeServerStream Pipe;
+        internal readonly SemaphoreSlim WriteLock = new(1, 1);
+        public string Browser { get; internal set; } = "";
+        internal Link(NamedPipeServerStream pipe) => Pipe = pipe;
+    }
+
+    static readonly List<Link> _links = new();
+    static CancellationTokenSource? _cts;
+    static Dispatcher? _ui;
+
+    /// <summary>A message from a browser (on the UI thread).</summary>
+    public static event Action<Link, JsonElement>? Message;
+    /// <summary>A browser connected or went away (on the UI thread).</summary>
+    public static event Action? LinksChanged;
+    /// <summary>What to send a browser when it connects (the on/off switches).</summary>
+    public static Func<object>? Config;
+
+    public static IReadOnlyList<Link> Links { get { lock (_links) return _links.ToList(); } }
+    public static bool Running => _cts != null;
+
+    public static void Start(Dispatcher ui)
+    {
+        if (_cts != null) return;
+        _ui = ui;
+        _cts = new CancellationTokenSource();
+        _ = AcceptLoop(_cts.Token);
+    }
+
+    public static void Stop()
+    {
+        if (_cts == null) return;
+        _cts.Cancel();
+        _cts = null;
+        lock (_links)
+        {
+            foreach (var l in _links) try { l.Pipe.Dispose(); } catch { }
+            _links.Clear();
+        }
+        LinksChanged?.Invoke();
+    }
+
+    static async Task AcceptLoop(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            NamedPipeServerStream server;
+            try
+            {
+                server = new NamedPipeServerStream(PipeName, PipeDirection.InOut, 8, PipeTransmissionMode.Byte,
+                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("browser pipe", ex);
+                try { await Task.Delay(5000, ct); } catch { return; }
+                continue;
+            }
+            try { await server.WaitForConnectionAsync(ct); }
+            catch { server.Dispose(); return; }
+            var link = new Link(server);
+            lock (_links) _links.Add(link);
+            _ = Serve(link, ct);
+        }
+    }
+
+    static async Task Serve(Link link, CancellationToken ct)
+    {
+        Post(() => LinksChanged?.Invoke());
+        try
+        {
+            if (Config != null) await SendAsync(link, Config());
+            var head = new byte[4];
+            while (!ct.IsCancellationRequested)
+            {
+                if (!await ReadExactlyAsync(link.Pipe, head, ct)) break;
+                int n = BitConverter.ToInt32(head, 0);
+                if (n <= 0 || n > MaxFrame) break;
+                var body = new byte[n];
+                if (!await ReadExactlyAsync(link.Pipe, body, ct)) break;
+                JsonElement msg;
+                try { msg = JsonDocument.Parse(body).RootElement.Clone(); }
+                catch { continue; }
+                if (msg.ValueKind != JsonValueKind.Object) continue;
+                if (Str(msg, "t") == "hello") link.Browser = Str(msg, "browser") is { Length: > 0 and <= 20 } b ? b : "";
+                Post(() => Message?.Invoke(link, msg));
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.Error("browser link", ex); }
+        catch { }
+        lock (_links) _links.Remove(link);
+        try { link.Pipe.Dispose(); } catch { }
+        Post(() => LinksChanged?.Invoke());
+    }
+
+    static async Task<bool> ReadExactlyAsync(Stream s, byte[] buf, CancellationToken ct)
+    {
+        int got = 0;
+        while (got < buf.Length)
+        {
+            int r = await s.ReadAsync(buf.AsMemory(got), ct);
+            if (r <= 0) return false;
+            got += r;
+        }
+        return true;
+    }
+
+    /// <summary>Send to every connected browser (e.g. new on/off switches).</summary>
+    public static void Broadcast(object msg)
+    {
+        foreach (var l in Links) _ = SendAsync(l, msg);
+    }
+
+    public static async Task SendAsync(Link link, object msg)
+    {
+        byte[] body = JsonSerializer.SerializeToUtf8Bytes(msg);
+        await link.WriteLock.WaitAsync();
+        try
+        {
+            await link.Pipe.WriteAsync(BitConverter.GetBytes(body.Length));
+            await link.Pipe.WriteAsync(body);
+            await link.Pipe.FlushAsync();
+        }
+        catch { /* the browser went away; Serve cleans up */ }
+        finally { link.WriteLock.Release(); }
+    }
+
+    /// <summary>Bring a tab to the front (after a click on the notch).</summary>
+    public static void FocusTab(Link? link, int tab)
+    {
+        if (link == null) return;
+        Native.AllowAnyForeground(); // the click gave us the right to; pass it on to the browser
+        _ = SendAsync(link, new { t = "focus", tab });
+    }
+
+    static void Post(Action a) => _ui?.BeginInvoke(a);
+
+    public static string Str(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+
+    public static long Num(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out long n) ? n : 0;
+
+    public static bool Bool(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+}

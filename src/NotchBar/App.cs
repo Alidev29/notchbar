@@ -18,10 +18,18 @@ public sealed class App : Application
 
     public AppSettings Settings { get; private set; } = new();
     public MediaService Media { get; private set; } = null!;
+    internal BrowserActivity Browser { get; private set; } = null!;
 
     [STAThread]
     public static void Main()
     {
+        // Started by the browser as the extension's helper: relay messages, no window.
+        if (BrowserBridge.IsRelayLaunch(Environment.GetCommandLineArgs()))
+        {
+            Environment.Exit(BrowserBridge.RunRelay());
+            return;
+        }
+
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error("crash", e.ExceptionObject as Exception);
         System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, e) =>
         {
@@ -60,6 +68,9 @@ public sealed class App : Application
         AutoStart.Apply(Settings.RunAtStartup);
 
         Media = new MediaService(Dispatcher) { AutoPauseOthers = Settings.AutoPauseOthers };
+        Browser = new BrowserActivity(Settings);
+        BrowserBridge.Config = BrowserConfig;
+        ApplyBrowser();
         _notch = new NotchWindow(Settings, Media);
         _notch.Show();
 
@@ -69,6 +80,7 @@ public sealed class App : Application
             ThemeManager.Apply(Settings);
             AutoStart.Apply(Settings.RunAtStartup);
             Media.AutoPauseOthers = Settings.AutoPauseOthers;
+            ApplyBrowser();
             _notch.ApplySettings();
             _settingsWindow?.ApplyTitleBar();
             _settingsWindow?.Localize(langChanged);
@@ -101,10 +113,44 @@ public sealed class App : Application
         _settingsWindow.Closed += (_, _) =>
         {
             _settingsWindow = null;
+            ApplyBrowser(); // stop listening if no browser feature is on
             Native.TrimMemory(); // the settings window is gone: free what it used
         };
+        ApplyBrowser(); // listen while open, to show whether the extension is installed
         _settingsWindow.Show();
         _settingsWindow.Activate();
+    }
+
+    object BrowserConfig() => new
+    {
+        t = "config",
+        dl = Settings.BrowserDownloads,
+        ai = Settings.BrowserAiDone,
+        gh = Settings.BrowserGitHub,
+        meet = Settings.BrowserMeetings,
+        msg = Settings.BrowserMessages,
+    };
+
+    bool? _browserOn;
+
+    /// <summary>
+    /// The browser link runs only while a browser feature is on (or the settings window is open, to show
+    /// whether the extension is installed). With everything off, nothing listens and the browsers are
+    /// not told where NotchBar is.
+    /// </summary>
+    internal void ApplyBrowser()
+    {
+        bool on = Settings.AnyBrowserFeature;
+        if (on != _browserOn)
+        {
+            _browserOn = on;
+            BrowserBridge.Register(on);
+            if (on) BrowserBridge.ExtractExtension();
+        }
+        if (on || _settingsWindow != null) BrowserBridge.Start(Dispatcher);
+        else BrowserBridge.Stop();
+        BrowserBridge.Broadcast(BrowserConfig());
+        Browser.Clear(Settings);
     }
 
     /// <summary>A mod failed to load in the notch: show why in the settings.</summary>
