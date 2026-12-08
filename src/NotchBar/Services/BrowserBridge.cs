@@ -203,6 +203,12 @@ internal static class BrowserBridge
         public int Received { get; internal set; }
         /// <summary>The extension answered our switches: messages go both ways.</summary>
         public bool BothWays { get; internal set; }
+        /// <summary>The extension's own report: downloads switched on there, downloads it saw, updates it sent.</summary>
+        public bool? ExtDownloads { get; internal set; }
+        public long ExtCreated { get; internal set; }
+        public long ExtSent { get; internal set; }
+        /// <summary>Download updates that reached the notch.</summary>
+        public int DownloadMessages { get; internal set; }
         internal Link(NamedPipeServerStream pipe) => Pipe = pipe;
         /// <summary>For "Test on the notch": no browser behind it.</summary>
         internal static Link Demo() => new(null!) { Browser = "test" };
@@ -287,7 +293,16 @@ internal static class BrowserBridge
                 if (msg.ValueKind != JsonValueKind.Object) continue;
                 link.Received++;
                 if (Str(msg, "t") == "hello") link.Browser = Str(msg, "browser") is { Length: > 0 and <= 20 } b ? b : "";
-                if (Str(msg, "t") == "ack") link.BothWays = true;
+                switch (Str(msg, "t"))
+                {
+                    case "ack": link.BothWays = true; break;
+                    case "downloads": link.DownloadMessages++; break;
+                    case "stat":
+                        link.ExtDownloads = Bool(msg, "dl");
+                        link.ExtCreated = Num(msg, "created");
+                        link.ExtSent = Num(msg, "sent");
+                        break;
+                }
                 Post(() => Message?.Invoke(link, msg));
             }
         }

@@ -5,6 +5,9 @@
 const HOST = "com.notchbar.bridge";
 let port = null;
 let config = { dl: false, ai: false, gh: false, meet: false, msg: false };
+// what the extension itself saw and sent, shown in NotchBar's settings to find where things stop
+const stats = { created: 0, sent: 0 };
+function sendStats() { send({ t: "stat", dl: config.dl, created: stats.created, sent: stats.sent }); }
 
 function browserName() {
   if (navigator.brave) return "Brave";
@@ -43,7 +46,7 @@ function setConfig(c) {
 
 function onHostMessage(msg) {
   if (!msg || typeof msg !== "object") return;
-  if (msg.t === "config") { setConfig(msg); send({ t: "ack" }); } // lets the settings show that both ways work
+  if (msg.t === "config") { setConfig(msg); send({ t: "ack" }); sendStats(); } // lets the settings show that both ways work
   else if (msg.t === "focus" && Number.isInteger(msg.tab)) focusTab(msg.tab);
 }
 
@@ -84,7 +87,8 @@ async function reportDownloads() {
     }
   }
   running.forEach(d => dlSent.set(d.id, d.state));
-  if (items.length) send({ t: "downloads", items });
+  if (items.length) { send({ t: "downloads", items }); stats.sent++; }
+  sendStats();
   if (!running.length) stopDownloads();
 }
 
@@ -99,7 +103,7 @@ function stopDownloads() {
   dlTimer = null;
 }
 
-chrome.downloads.onCreated.addListener(() => pollDownloads());
+chrome.downloads.onCreated.addListener(() => { stats.created++; sendStats(); pollDownloads(); });
 chrome.downloads.onChanged.addListener(() => pollDownloads());
 
 // ---------------------------------------------------------------- pages

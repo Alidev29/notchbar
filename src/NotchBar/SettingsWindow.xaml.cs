@@ -196,6 +196,14 @@ public partial class SettingsWindow : Window
         BrowserDot.Fill = on
             ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x4A, 0xDE, 0x80))
             : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xA3, 0xA3, 0xA3));
+        // where a download stops, step by step: seen by the extension → sent → reached the notch
+        var ext = links.FirstOrDefault(l => l.ExtDownloads != null);
+        BrowserDiag.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        BrowserDiag.Text = ext == null
+            ? Lang.T("الإضافة ما أرسلت تقريرها: حدّث الإضافة ↻", "The extension sent no report: reload it ↻")
+            : ClockFormat.Digits(Lang.T(
+                $"التنزيل في الإضافة: {(ext.ExtDownloads == true ? "مفعّل" : "مطفي")} · رأت {ext.ExtCreated} تنزيل · أرسلت {ext.ExtSent} تحديث · وصل للنوتش {links.Sum(l => l.DownloadMessages)}",
+                $"Downloads in the extension: {(ext.ExtDownloads == true ? "on" : "off")} · saw {ext.ExtCreated} · sent {ext.ExtSent} updates · reached the notch {links.Sum(l => l.DownloadMessages)}"), _s);
         BtnBrowserHow.Content = on ? Lang.T("مساعدة", "Help") : Lang.T("طريقة التثبيت", "How to install");
 
         BrowserStep1.Text = Lang.T("١. اضغط «فتح مجلد الإضافة» تحت.", "1. Click “Open extension folder” below.");
