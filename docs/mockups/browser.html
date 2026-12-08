@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NotchBar — من المتصفح (تفصيلي)</title>
+<style>
+:root{--g100:#f3f4f6;--g200:#e5e7eb;--g400:#9ca3af;--g500:#6b7280;--g600:#4b5563;--g900:#111827;--accent:#60a5fa;--ok:#4ade80;--bad:#f87171}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Segoe UI Variable Text","Segoe UI",Tahoma,system-ui,sans-serif;background:var(--g100);color:var(--g900);line-height:1.6}
+.wrap{max-width:1000px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:24px;font-weight:600}
+h2{font-size:18px;font-weight:600;margin:40px 0 4px}
+.lead{color:var(--g500);font-size:15px;margin-top:4px}
+.note{color:var(--g500);font-size:13px}
+.demos{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0}
+.demos button{font:inherit;font-size:13px;border:1px solid var(--g200);background:#fff;border-radius:999px;padding:5px 13px;cursor:pointer;color:var(--g600)}
+.demos button.on{background:var(--g900);color:#fff;border-color:var(--g900)}
+
+/* stage + notch */
+.stage{position:relative;height:270px;border-radius:16px;overflow:hidden;border:1px solid var(--g200);margin-top:12px;
+  background:radial-gradient(120% 90% at 70% 110%,#0ea5e9 0%,transparent 55%),radial-gradient(80% 80% at 10% 0%,#fde68a 0%,transparent 60%),linear-gradient(160deg,#e0f2fe,#7dd3fc 60%,#075985)}
+.win{position:absolute;inset:150px 70px 0;background:rgba(255,255,255,.92);border-radius:8px 8px 0 0}
+.win i{display:block;height:8px;border-radius:4px;background:var(--g200);margin:18px 22px 0}
+.caption{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);font-size:12px;color:#fff;background:rgba(0,0,0,.5);padding:4px 12px;border-radius:8px;white-space:nowrap}
+.notch{position:absolute;top:0;left:50%;transform:translateX(-50%);display:flex;direction:ltr}
+.ear{width:10px;height:10px}
+.ear.l{background:radial-gradient(circle at 0 100%,transparent 10px,#000 10.5px)}
+.ear.r{background:radial-gradient(circle at 100% 100%,transparent 10px,#000 10.5px)}
+.body{position:relative;width:92px;height:26px;background:#000;border-radius:0 0 14px 14px;overflow:hidden;color:#f9fafb;
+  transition:width .42s cubic-bezier(.34,1.3,.64,1),height .42s cubic-bezier(.34,1.3,.64,1),border-radius .3s}
+
+/* small notch: three slots */
+.sm{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 10px;gap:8px;font-size:12px}
+.slot{display:flex;align-items:center;gap:5px;min-width:16px}
+.time{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.thumb{width:16px;height:16px;border-radius:4px;background:linear-gradient(135deg,#f472b6,#8b5cf6)}
+.eq{display:flex;align-items:flex-end;gap:2px;height:12px}
+.eq b{width:2.5px;border-radius:1.25px;background:var(--accent);animation:eq .9s ease-in-out infinite alternate}
+.eq b:nth-child(2){animation-delay:-.3s}.eq b:nth-child(3){animation-delay:-.6s}
+@keyframes eq{from{height:4px}to{height:12px}}
+.ico{width:16px;height:16px;border-radius:50%;display:grid;place-items:center;font-size:10px;flex:none;font-weight:700}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.txt{white-space:nowrap}
+.num{font-variant-numeric:tabular-nums}
+
+/* expanded */
+.lg{position:absolute;inset:0;padding:10px 18px 12px;display:flex;flex-direction:column;direction:rtl}
+.head{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#9ca3af}
+.pills{display:flex;gap:4px;direction:ltr}
+.spill{display:flex;align-items:center;gap:4px;font-size:11px;background:rgba(255,255,255,.1);border-radius:999px;padding:0 8px;height:18px;color:#e5e7eb}
+.strip{direction:ltr;display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.08);border-radius:10px;padding:6px 10px;margin-top:8px;font-size:12px}
+.strip .t{unicode-bidi:plaintext;text-align:left;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.strip .bar{width:80px;height:4px;border-radius:2px;background:rgba(255,255,255,.15);overflow:hidden;flex:none}
+.strip .bar b{display:block;height:100%;background:var(--accent)}
+.strip .act{font-size:11px;border-radius:999px;padding:1px 10px;background:#f9fafb;color:#111827;font-weight:600;flex:none}
+.player{display:flex;align-items:center;gap:12px;flex:1}
+.bthumb{width:52px;height:52px;border-radius:10px;background:linear-gradient(135deg,#f472b6,#8b5cf6);flex:none}
+.tt{flex:1;min-width:0;direction:ltr;text-align:left}
+.tt b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tt span{font-size:12px;color:#9ca3af}
+.ctrl{display:flex;gap:6px;align-items:center;direction:ltr;font-size:12px}
+.ctrl i{font-style:normal;width:28px;text-align:center}
+.ctrl i.pp{width:34px;height:34px;border-radius:50%;background:#f9fafb;color:#111827;display:grid;place-items:center}
+.prog{height:4px;border-radius:2px;background:rgba(255,255,255,.15);overflow:hidden}
+.prog b{display:block;width:38%;height:100%;background:#f9fafb}
+.big-clock{flex:1;display:grid;place-items:center;font-size:30px;font-weight:600}
+.card{flex:1;display:flex;flex-direction:column;justify-content:center;gap:4px}
+.card .title{font-size:15px;font-weight:600}
+.card .sub{font-size:12px;color:#9ca3af}
+.card .btns{display:flex;gap:6px;margin-top:8px}
+.pill{font-size:12px;border-radius:999px;padding:4px 12px;background:rgba(255,255,255,.12)}
+.pill.main{background:#f9fafb;color:#111827;font-weight:600}
+.msgrow{display:flex;align-items:center;gap:8px;font-size:13px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.07)}
+.msgrow .n{margin-inline-start:auto;background:var(--accent);color:#0b1220;border-radius:999px;font-size:11px;padding:0 7px;font-weight:600}
+.app{width:20px;height:20px;border-radius:6px;display:grid;place-items:center;font-size:11px;font-weight:700;color:#fff;flex:none}
+
+/* settings */
+.row{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap;margin-top:12px}
+.settings{direction:rtl;background:#202020;color:#f3f4f6;border-radius:12px;padding:18px 20px 22px;width:600px;max-width:100%;box-shadow:0 10px 30px rgba(0,0,0,.18);font-size:14px}
+.sbar{display:flex;justify-content:space-between;font-size:12px;color:#a3a3a3;margin:-6px -6px 10px}
+.sec{font-size:14px;font-weight:600;margin:8px 2px 8px}
+.scard{background:#2b2b2b;border:1px solid #1d1d1d;border-radius:6px;padding:12px 14px;margin-bottom:4px;display:flex;gap:12px;align-items:center}
+.scard .grow{flex:1;min-width:0}
+.lbl{font-size:14px}
+.sub2{font-size:12px;color:#a3a3a3}
+.site{display:inline-block;font-size:11px;color:#d4d4d4;background:#1c1c1c;border:1px solid #3a3a3a;border-radius:4px;padding:0 6px;margin:4px 0 0 4px}
+.sw{display:flex;align-items:center;gap:10px;font-size:12px;color:#a3a3a3;cursor:pointer;user-select:none;flex:none}
+.sw .track{width:40px;height:20px;border-radius:10px;border:1px solid #cfcfcf;position:relative;transition:.15s}
+.sw .knob{position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:50%;background:#cfcfcf;transition:.15s}
+.sw.on .track{background:var(--accent);border-color:var(--accent)}
+.sw.on .knob{left:23px;background:#111}
+.status{display:flex;align-items:center;gap:8px;font-size:13px}
+.status i{width:8px;height:8px;border-radius:50%;background:#a3a3a3}
+.status.ok i{background:var(--ok)}
+.tbtn{font:inherit;font-size:12px;color:#f3f4f6;background:#1c1c1c;border:1px solid #3a3a3a;border-radius:4px;padding:4px 10px;cursor:pointer;flex:none}
+.tbtn:hover{background:#3d3d3d}
+.steps{margin-top:10px;font-size:13px;color:#d4d4d4;display:none}
+.steps.show{display:block}
+.steps li{margin:4px 18px 0 0}
+.steps code{direction:ltr;unicode-bidi:embed;font-family:Consolas,monospace;font-size:12px;background:#1c1c1c;border:1px solid #3a3a3a;border-radius:4px;padding:0 5px}
+.off{opacity:.45}
+
+/* brave illustration */
+.brave{width:340px;max-width:100%;background:#fff;border:1px solid var(--g200);border-radius:10px;overflow:hidden;direction:ltr;font-size:12px;box-shadow:0 10px 30px rgba(0,0,0,.08)}
+.bb{background:#f1f3f4;padding:7px 10px;border-bottom:1px solid var(--g200);font-family:Consolas,monospace;color:var(--g600)}
+.bt{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-bottom:1px solid #f3f4f6}
+.bt .dev{display:flex;align-items:center;gap:6px;color:var(--g600)}
+.mini{width:28px;height:15px;border-radius:8px;background:#fb542b;position:relative}
+.mini:after{content:"";position:absolute;right:2px;top:2px;width:11px;height:11px;border-radius:50%;background:#fff}
+.bbtn{border:1px solid #fb542b;color:#fb542b;border-radius:6px;padding:3px 9px;font-weight:600}
+.ext{display:flex;gap:10px;align-items:center;padding:12px}
+.ext .logo{width:32px;height:32px;border-radius:8px;background:#000;display:grid;place-items:center}
+.ext .logo b{width:18px;height:7px;background:#fff;border-radius:0 0 4px 4px}
+.ext small{color:var(--g500);display:block}
+.ask{background:#fff;border:1px solid var(--g200);border-radius:12px;padding:16px 18px;margin-top:14px;font-size:14px}
+.ask li{margin:6px 22px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>من المتصفح: الشكل التفصيلي</h1>
+  <p class="lead">الإعدادات، تثبيت الإضافة في Brave، وكل حالة على النوتش. الأزرار تشغّل كل حالة.</p>
+
+  <!-- ================= settings ================= -->
+  <h2>١. في الإعدادات</h2>
+  <p class="note">قسم جديد «من المتصفح» بعد «المؤشرات». كل شيء مطفأ في البداية. اضغط «طريقة التثبيت» ثم «تم» لترى حالة «متصل».</p>
+  <div class="row">
+    <div class="settings">
+      <div class="sbar"><span>إعدادات النوتش</span><span>— ▢ ✕</span></div>
+      <div class="sec">من المتصفح</div>
+
+      <div class="scard" style="display:block">
+        <div style="display:flex;align-items:center;gap:12px">
+          <div class="grow">
+            <div class="lbl">إضافة المتصفح</div>
+            <div class="status" id="status"><i></i><span id="statusText">غير مثبّتة</span></div>
+          </div>
+          <button class="tbtn" id="btnHow">طريقة التثبيت</button>
+        </div>
+        <ol class="steps" id="steps">
+          <li>اضغط <b>«فتح مجلد الإضافة»</b> تحت.</li>
+          <li>في Brave افتح <code>brave://extensions</code> وشغّل <b>Developer mode</b> (أعلى اليمين).</li>
+          <li>اضغط <b>Load unpacked</b> واختر المجلد المفتوح.</li>
+          <li>تظهر هنا «متصل» خلال ثوانٍ. تعمل أيضاً على Chrome وEdge.</li>
+          <div style="margin-top:8px;display:flex;gap:6px"><button class="tbtn">فتح مجلد الإضافة</button><button class="tbtn" id="btnDone">تم ✓</button></div>
+        </ol>
+      </div>
+
+      <div id="features">
+        <div class="scard"><div class="grow"><div class="lbl">تقدّم التنزيل</div><div class="sub2">حلقة ونسبة أثناء التنزيل، و«تم التنزيل» عند الانتهاء</div></div><div class="sw" data-f="dl"><span>إيقاف</span><div class="track"><div class="knob"></div></div></div></div>
+        <div class="scard"><div class="grow"><div class="lbl">انتهى الرد</div><div class="sub2">تنبيه عندما ينتهي رد الذكاء الاصطناعي وأنت في نافذة أخرى</div>
+          <span class="site">claude.ai</span><span class="site">chatgpt.com</span><span class="site">gemini.google.com</span></div><div class="sw" data-f="ai"><span>إيقاف</span><div class="track"><div class="knob"></div></div></div></div>
+        <div class="scard"><div class="grow"><div class="lbl">GitHub</div><div class="sub2">نجح البناء أو فشل، من صفحات Actions والطلبات المفتوحة</div>
+          <span class="site">github.com</span></div><div class="sw" data-f="gh"><span>إيقاف</span><div class="track"><div class="knob"></div></div></div></div>
+        <div class="scard"><div class="grow"><div class="lbl">الاجتماع القادم</div><div class="sub2">عدّ تنازلي قبل 10 دقائق، ويكبر النوتش قبل دقيقة. يحتاج تبويب التقويم مفتوحاً وتنبيهاته مفعّلة</div>
+          <span class="site">calendar.google.com</span><span class="site">outlook.live.com</span><span class="site">outlook.office.com</span></div><div class="sw" data-f="meet"><span>إيقاف</span><div class="track"><div class="knob"></div></div></div></div>
+        <div class="scard"><div class="grow"><div class="lbl">رسائل جديدة</div><div class="sub2">نقطة صغيرة بجانب الساعة، والتفاصيل عندما يكبر النوتش. يحتاج التبويب مفتوحاً</div>
+          <span class="site">web.whatsapp.com</span><span class="site">web.telegram.org</span><span class="site">mail.google.com</span><span class="site">discord.com</span></div><div class="sw" data-f="msg"><span>إيقاف</span><div class="track"><div class="knob"></div></div></div></div>
+      </div>
+      <div class="sub2" style="margin:10px 2px 0">كل شيء يبقى في جهازك: المتصفح يرسل للنوتش مباشرة بدون إنترنت، ولا يُحفظ شيء. الإضافة تقرأ فقط المواقع المفعّلة هنا.</div>
+    </div>
+
+    <div>
+      <div class="brave">
+        <div class="bb">brave://extensions</div>
+        <div class="bt"><b>Extensions</b><span class="dev">Developer mode <span class="mini"></span></span></div>
+        <div class="bt" style="justify-content:flex-start;gap:6px"><span class="bbtn">Load unpacked</span><span style="color:var(--g400)">Pack extension</span></div>
+        <div class="ext"><div class="logo"><b></b></div><div><b>NotchBar Bridge</b><small>Sends browser updates to NotchBar on this PC</small></div></div>
+      </div>
+      <p class="note" style="margin-top:8px;max-width:340px">هكذا تظهر في Brave بعد التثبيت. ليست في متجر الإضافات: تثبّتها من مجلد على جهازك.</p>
+    </div>
+  </div>
+
+  <!-- ================= notch ================= -->
+  <h2>٢. على النوتش</h2>
+  <p class="note">قاعدة النوتش الصغير: شيء واحد فقط، حسب الأهمية: اجتماع ← مؤقت ← تنزيل. التنبيهات (انتهى الرد، GitHub) لمحة 3 ثوانٍ ثم تختفي. نقطة الرسائل لا تأخذ مكان أحد.</p>
+  <div class="demos" id="demos">
+    <button data-d="dl">تنزيل</button>
+    <button data-d="dl2">تنزيلان</button>
+    <button data-d="dlfail">فشل التنزيل</button>
+    <button data-d="ai">انتهى الرد</button>
+    <button data-d="gh">GitHub نجح</button>
+    <button data-d="ghfail">GitHub فشل</button>
+    <button data-d="meet">اجتماع</button>
+    <button data-d="msg">رسائل</button>
+    <button data-d="mix">مقطع + تنزيل + رسائل</button>
+    <button data-d="clash">اجتماع وقت التنزيل</button>
+  </div>
+  <div class="stage">
+    <div class="win"><i style="width:40%"></i><i style="width:70%"></i><i style="width:55%"></i></div>
+    <div class="notch"><div class="ear l"></div><div class="body" id="body"></div><div class="ear r"></div></div>
+    <div class="caption" id="cap">اختر حالة من الأعلى</div>
+  </div>
+
+  <h2>٣. المطلوب موافقتك عليه</h2>
+  <div class="ask"><ol>
+    <li>قسم <b>«من المتصفح»</b> في الإعدادات: حالة الاتصال، خطوات التثبيت، و5 مفاتيح تشغيل مع المواقع تحت كل واحد.</li>
+    <li><b>النوتش الصغير</b>: الأيقونة مكان صورة المقطع يساراً، والوقت في الوسط، والنسبة أو التفاصيل يميناً.</li>
+    <li><b>النوتش الكبير</b>: شريط رفيع فوق المقطع للتنزيل أو الاجتماع (يزيد ارتفاع النوتش قليلاً)، والرسائل كأيقونة صغيرة في أعلى النوتش بجانب البطارية.</li>
+    <li><b>الأولوية</b> عند التعارض كما في آخر حالتين.</li>
+    <li>زر الاجتماع <b>«فتح»</b> ينقلك لتبويب التقويم (رابط Meet نفسه لا يصل دائماً من التنبيه، فلا أعدك بزر «انضمام» مباشر).</li>
+  </ol></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+// ---- settings mock ----
+document.querySelectorAll('.sw').forEach(s => s.onclick = () => { s.classList.toggle('on'); s.querySelector('span').textContent = s.classList.contains('on') ? 'تشغيل' : 'إيقاف'; });
+$('btnHow').onclick = () => $('steps').classList.toggle('show');
+$('btnDone').onclick = () => { $('steps').classList.remove('show'); $('status').classList.add('ok'); $('statusText').textContent = 'متصل · Brave'; $('btnHow').textContent = 'مساعدة'; };
+
+// ---- notch states ----
+const body = $('body');
+const SM = (l, c, r) => `<div class="sm"><div class="slot">${l}</div><div class="slot">${c}</div><div class="slot">${r}</div></div>`;
+const T = t => `<span class="time">${t || '10:42'}</span>`;
+const ring = p => `<svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="2"/><circle cx="8" cy="8" r="6.5" fill="none" stroke="#60a5fa" stroke-width="2" stroke-linecap="round" stroke-dasharray="40.8" stroke-dashoffset="${40.8*(1-p/100)}" transform="rotate(-90 8 8)"/></svg>`;
+const ico = (bg, fg, ch) => `<span class="ico" style="background:${bg};color:${fg}">${ch}</span>`;
+const EQ = '<span class="eq"><b></b><b></b><b></b></span>', THUMB = '<span class="thumb"></span>', DOT = '<span class="dot"></span>';
+const HEAD = (pills='') => `<div class="head"><span>الأحد ٧ ديسمبر</span><div class="pills">${pills}<span class="spill">🔋 82%</span></div></div>`;
+const PLAYER = `<div class="player"><span class="bthumb"></span><div class="tt"><b>Lo-fi beats to relax to</b><span>Chill Hours · YouTube</span></div><div class="ctrl"><i>⏮</i><i class="pp">⏸</i><i>⏭</i></div></div><div class="prog"><b></b></div>`;
+const dlStrip = (p, n='project-assets.zip') => `<div class="strip">${ring(p)}<span class="t">${n}</span><span class="bar"><b style="width:${p}%"></b></span><span class="num">${p}%</span></div>`;
+const meetStrip = m => `<div class="strip">${ico('#a78bfa','#1e1b4b','▣')}<span class="t">مراجعة التصميم الأسبوعية · بعد ${m} د</span><span class="act">فتح</span></div>`;
+const MSGPILL = `<span class="spill"><span class="dot" style="width:6px;height:6px"></span>6</span>`;
+
+let timers = [];
+function later(ms, f){ timers.push(setTimeout(f, ms)); }
+function stop(){ timers.forEach(clearTimeout); timers.forEach(clearInterval); timers = []; }
+function every(ms, f){ timers.push(setInterval(f, ms)); }
+function show(w, h, html, cap, big){
+  body.style.width = w + 'px'; body.style.height = h + 'px';
+  body.style.borderRadius = big ? '0 0 22px 22px' : '0 0 14px 14px';
+  body.innerHTML = html;
+  if (cap) $('cap').textContent = cap;
+}
+const small = (html, cap, w=176) => show(w, 26, html, cap);
+const big = (html, cap, h=166) => show(380, h, `<div class="lg">${html}</div>`, cap, true);
+
+const D = {
+  dl(){
+    let p = 0;
+    every(160, () => {
+      p = Math.min(100, p + 3);
+      if (p < 100) small(SM(ring(p), T(), `<span class="num">${p}%</span>`), 'أثناء التنزيل: حلقة يساراً، النسبة يميناً');
+      if (p === 54) { stop(); big(HEAD() + `<div class="card"><div class="sub">تنزيل · 45 / 84 م.ب · دقيقة متبقية</div><div class="title" style="direction:ltr;text-align:right">project-assets.zip</div><div class="strip" style="margin:0">${ring(54)}<span class="bar" style="flex:1;width:auto"><b style="width:54%"></b></span><span class="num">54%</span></div></div>`, 'مرّر الماوس: التفاصيل (بدون مقطع يشتغل)');
+        later(2600, () => { p = 54; every(120, () => { p = Math.min(100, p + 4); small(SM(ring(p), T(), `<span class="num">${p}%</span>`), 'أثناء التنزيل: حلقة يساراً، النسبة يميناً');
+          if (p >= 100) { stop(); small(SM(ico('#4ade80','#052e16','✓'), '<span class="txt">تم التنزيل</span>', T()), 'انتهى: «تم التنزيل» 3 ثوانٍ، والضغط يفتح الملف', 200);
+            later(3000, () => small(SM('', T(), ''), 'ثم يرجع كما كان', 92)); } }); });
+      }
+    });
+  },
+  dl2(){ small(SM(ring(38), T(), '<span class="num">2 · 38%</span>'), 'أكثر من تنزيل: العدد والنسبة الكلية', 200);
+    later(2400, () => big(HEAD() + `<div class="card" style="gap:6px">${dlStrip(61).replace('strip"','strip" style="margin:0"')}${dlStrip(12,'Setup-2.4.1.exe').replace('strip"','strip" style="margin:0"')}</div>`, 'مرّر الماوس: كل تنزيل في سطر')); },
+  dlfail(){ small(SM(ico('#f87171','#450a0a','!'), '<span class="txt">فشل التنزيل</span>', T()), 'فشل أو أُلغي: بالأحمر 3 ثوانٍ', 200);
+    later(3200, () => small(SM('', T(), ''), 'ثم يختفي', 92)); },
+  ai(){ small(SM('', T(), ''), 'تسأل Claude وتروح لنافذة ثانية…', 92);
+    later(1500, () => small(SM(ico('#d97757','#fff','✦'), '<span class="txt">Claude انتهى من الرد</span>', T()), 'انتهى: لمحة 3 ثوانٍ، الضغط ينقلك للتبويب. لو كنت في التبويب نفسه: لا شيء', 250));
+    later(4800, () => small(SM('', T(), ''), 'يختفي', 92)); },
+  gh(){ small(SM(ico('#4ade80','#052e16','✓'), '<span class="txt">نجح البناء · notchbar</span>', T()), 'GitHub: نجح، لمحة 3 ثوانٍ', 250); later(3400, () => small(SM('', T(), ''), 'يختفي', 92)); },
+  ghfail(){ small(SM(ico('#f87171','#450a0a','✕'), '<span class="txt">فشل البناء · notchbar</span>', T()), 'GitHub: فشل، بالأحمر، ويبقى 6 ثوانٍ', 250); later(6400, () => small(SM('', T(), ''), 'يختفي', 92)); },
+  meet(){ let m = 10;
+    small(SM(ico('#a78bfa','#1e1b4b','▣'), `<span class="txt">بعد ${m} د</span>`, T()), 'قبل 10 دقائق: عدّ تنازلي', 200);
+    every(500, () => { m--; if (m > 1) small(SM(ico('#a78bfa','#1e1b4b','▣'), `<span class="txt">بعد ${m} د</span>`, T()), 'قبل 10 دقائق: عدّ تنازلي', 200);
+      else { stop(); big(HEAD() + `<div class="card"><div class="sub">اجتماع · بعد دقيقة</div><div class="title">مراجعة التصميم الأسبوعية</div><div class="sub">11:00 – 11:30</div><div class="btns"><span class="pill main">فتح</span><span class="pill">إخفاء</span></div></div>`, 'قبل دقيقة: يكبر وحده. «فتح» ينقلك لتبويب التقويم');
+        later(4200, () => small(SM('', T(), ''), 'بعد «فتح» أو «إخفاء» يرجع للساعة', 92)); } }); },
+  msg(){ small(SM('', T(), DOT), 'رسالة جديدة: نقطة صغيرة فقط', 110);
+    later(2200, () => big(HEAD(MSGPILL) + `<div class="card" style="gap:0">
+      <div class="msgrow"><span class="app" style="background:#22c55e">W</span>واتساب<span class="n">3</span></div>
+      <div class="msgrow"><span class="app" style="background:#38bdf8">T</span>تيليجرام<span class="n">1</span></div>
+      <div class="msgrow" style="border:0"><span class="app" style="background:#ef4444">G</span>Gmail<span class="n">2</span></div></div>`, 'بدون مقطع: قائمة الرسائل. الضغط على سطر ينقلك للتبويب'));
+    later(5600, () => small(SM('', T(), DOT), 'تبقى النقطة حتى تقرأها', 110)); },
+  mix(){ small(SM(ring(42), T(), DOT + '<span class="num">42%</span>'), 'مقطع يشتغل + تنزيل + رسائل: التنزيل مكان صورة المقطع، والنقطة بجانب النسبة', 200);
+    later(2600, () => big(HEAD(MSGPILL) + dlStrip(42) + PLAYER, 'مرّر الماوس: شريط التنزيل فوق المقطع، والرسائل أعلى يميناً بجانب البطارية', 196)); },
+  clash(){ small(SM(ring(70), T(), '<span class="num">70%</span>'), 'تنزيل يشتغل…', 176);
+    later(1800, () => small(SM(ico('#a78bfa','#1e1b4b','▣'), '<span class="txt">بعد 10 د</span>', T()), 'جاء وقت الاجتماع: الاجتماع أهم فيأخذ مكانه', 200));
+    later(4200, () => big(HEAD() + meetStrip(10) + dlStrip(78) + `<div class="big-clock">10:50</div>`, 'مرّر الماوس: الاثنان كشريطين', 200)); },
+};
+document.querySelectorAll('#demos button').forEach(b => b.onclick = () => {
+  stop(); document.querySelectorAll('#demos button').forEach(x => x.classList.toggle('on', x === b)); D[b.dataset.d]();
+});
+small(SM('', T(), ''), 'اختر حالة من الأعلى', 92);
+</script>
+</body>
+</html>
