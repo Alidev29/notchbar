@@ -188,6 +188,7 @@ public partial class SettingsWindow : Window
         bool on = links.Count > 0;
         string names = string.Join(", ", links.Select(l => l.Browser.Length > 0 ? l.Browser : Lang.T("المتصفح", "browser")).Distinct());
         int got = links.Sum(l => l.Received);
+        if (links.Count > 1) names += ClockFormat.Digits(Lang.T($" ({links.Count} اتصالات)", $" ({links.Count} links)"), _s);
         string count = ClockFormat.Digits(Lang.T($" · وصلت {got} رسالة", $" · {got} messages received"), _s);
         BrowserStatus.Text = on && links.Any(l => l.BothWays) ? Lang.T("متصل · ", "Connected · ") + names + count
             : on ? Lang.T("متصل من جهة واحدة · ", "Half connected · ") + names + count

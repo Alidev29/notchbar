@@ -18,6 +18,17 @@ internal static class Log
     public static string Version =>
         Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "?";
 
+    /// <summary>One line, for the browser helper's steps (where a connection stops).</summary>
+    public static void Info(string text)
+    {
+        try
+        {
+            Directory.CreateDirectory(Dir);
+            File.AppendAllText(FilePath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] NotchBar {Version} · {text}{Environment.NewLine}");
+        }
+        catch { }
+    }
+
     public static void Error(string where, Exception? ex)
     {
         try

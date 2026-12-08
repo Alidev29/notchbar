@@ -52,8 +52,29 @@ internal static class BrowserBridge
     /// <summary>Copy messages between the browser (stdin / stdout) and the notch (pipe) until the browser closes.</summary>
     public static int RunRelay()
     {
-        using var stdin = Console.OpenStandardInput();
-        using var stdout = Console.OpenStandardOutput();
+        // The browser's pipes, straight from Windows (NotchBar is a window app: the Console helpers
+        // assume a console and may not see them).
+        var inH = new Microsoft.Win32.SafeHandles.SafeFileHandle(GetStdHandle(-10), ownsHandle: false);
+        var outH = new Microsoft.Win32.SafeHandles.SafeFileHandle(GetStdHandle(-11), ownsHandle: false);
+        Log.Info($"browser helper started · in: {Describe(inH)} · out: {Describe(outH)}");
+        if (inH.IsInvalid || outH.IsInvalid) { Log.Info("browser helper: the browser gave no pipes, stopping"); return 1; }
+        Stream stdin, stdout;
+        try
+        {
+            stdin = new FileStream(inH, FileAccess.Read, 1, inH.IsAsync);
+            stdout = new FileStream(outH, FileAccess.Write, 1, outH.IsAsync);
+        }
+        catch (Exception ex) { Log.Error("browser helper streams", ex); return 1; }
+        int fromBrowser = 0, toBrowser = 0;
+
+        // Nothing from the browser soon after start: it gave up on us; don't linger connected to the notch.
+        var watchdog = new Timer(_ =>
+        {
+            if (Volatile.Read(ref fromBrowser) > 0) return;
+            Log.Info("browser helper: no message from the browser in 15 s, stopping");
+            Environment.Exit(2);
+        }, null, 15000, Timeout.Infinite);
+
         var gate = new object();
         NamedPipeClientStream? pipe = null;
         byte[]? hello = null; // replayed when the notch starts after the browser
@@ -71,13 +92,17 @@ internal static class BrowserBridge
                     // i.e. for the notch to say something, so the browser's messages never got through.
                     p = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
                     p.Connect(3000);
+                    Log.Info("browser helper: connected to the notch");
                     lock (gate)
                     {
                         pipe = p;
                         if (hello != null) WriteFrame(p, hello);
                     }
                     while (ReadFrame(p) is { } frame)
+                    {
                         lock (stdout) WriteFrame(stdout, frame);
+                        if (Interlocked.Increment(ref toBrowser) == 1) Log.Info("browser helper: first message passed to the browser");
+                    }
                 }
                 catch (TimeoutException) { /* the notch isn't running (yet) */ }
                 catch (Exception ex)
@@ -94,6 +119,7 @@ internal static class BrowserBridge
 
         while (ReadFrame(stdin) is { } frame)
         {
+            if (Interlocked.Increment(ref fromBrowser) == 1) Log.Info($"browser helper: first message from the browser ({frame.Length} bytes)");
             if (hello == null && Encoding.UTF8.GetString(frame).Contains("\"hello\"", StringComparison.Ordinal)) hello = frame;
             lock (gate)
             {
@@ -101,7 +127,19 @@ internal static class BrowserBridge
                 catch { /* reconnects */ }
             }
         }
+        Log.Info($"browser helper: the browser closed the connection · from browser {fromBrowser} · to browser {toBrowser}");
+        watchdog.Dispose();
         return 0; // the browser closed the connection
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int which);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern int GetFileType(Microsoft.Win32.SafeHandles.SafeFileHandle h);
+
+    static string Describe(Microsoft.Win32.SafeHandles.SafeFileHandle h)
+    {
+        if (h.IsInvalid) return "none";
+        string type = GetFileType(h) switch { 1 => "file", 2 => "console", 3 => "pipe", _ => "unknown" };
+        try { return type + (h.IsAsync ? " (overlapped)" : ""); } catch { return type; }
     }
 
     // Chrome's native-messaging frames: 4-byte little-endian length, then UTF-8 JSON. The pipe uses the same.

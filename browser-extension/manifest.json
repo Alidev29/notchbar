@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "NotchBar Bridge",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Sends browser updates to NotchBar on this PC. Nothing leaves your computer.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1BQ5PDLw0o48N8vqk58z4p0OT6MeHqrbhCTJvr198HiazYykS3QUnJ0SHzNvTB5euKZ46q8C/eph7M9iP99SQlhqsW7HtmFsYPt7HrkPaRyVKkcD5NG0kISp4BUr75NMcb/nq27KXred70g26ts9DZ8WxslZgIlxzI/A7UwvOQf0O5qSV0vN9U1uMH9gQEZ+pHipe8vXOXWvY1x/5n98o+5cX8g6RwuXTWWwYqYLTHhv8LtBJ2jEUDh4xApPOchdNVP2b0QMIgcZAhnBeZ44JnjubYvayOC+Tj6CwT37sZHhy94DQ3UvV71UQblqbweTUfmDfz14/+aVPLVG0SojMQIDAQAB",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },

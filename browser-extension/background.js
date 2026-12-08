@@ -27,7 +27,9 @@ function connect() {
   port.onMessage.addListener(onHostMessage);
   port.onDisconnect.addListener(() => {
     port = null;
-    void chrome.runtime.lastError; // NotchBar not installed / not running: try again later
+    // NotchBar not installed / not running: try again later. Shown under "Errors" on the extensions page.
+    const err = chrome.runtime.lastError;
+    if (err) console.error("NotchBar: " + err.message);
     setConfig({ dl: false, ai: false, gh: false, meet: false, msg: false });
   });
   send({ t: "hello", browser: browserName(), version: chrome.runtime.getManifest().version });
