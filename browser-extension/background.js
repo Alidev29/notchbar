@@ -4,7 +4,7 @@
 
 const HOST = "com.notchbar.bridge";
 let port = null;
-let config = { dl: false, ai: false, gh: false, meet: false, msg: false };
+let config = { dl: false, ai: false, gh: false, meet: false, msg: false, msgName: false, msgText: false };
 // what the extension itself saw and sent, shown in NotchBar's settings to find where things stop
 const stats = { created: 0, sent: 0 };
 function sendStats() { send({ t: "stat", dl: config.dl, created: stats.created, sent: stats.sent }); }
@@ -30,7 +30,7 @@ function connect() {
     // NotchBar not installed / not running: try again later. Shown under "Errors" on the extensions page.
     const err = chrome.runtime.lastError;
     if (err) console.error("NotchBar: " + err.message);
-    setConfig({ dl: false, ai: false, gh: false, meet: false, msg: false });
+    setConfig({ dl: false, ai: false, gh: false, meet: false, msg: false, msgName: false, msgText: false });
   });
   send({ t: "hello", browser: browserName(), version: chrome.runtime.getManifest().version });
 }
@@ -41,7 +41,7 @@ function send(msg) {
 }
 
 function setConfig(c) {
-  config = Object.assign({ dl: false, ai: false, gh: false, meet: false, msg: false }, c);
+  config = Object.assign({ dl: false, ai: false, gh: false, meet: false, msg: false, msgName: false, msgText: false }, c);
   chrome.storage.local.set({ notchbar: config }); // the page scripts read this and stay idle when off
   if (config.dl) pollDownloads(); else stopDownloads();
 }

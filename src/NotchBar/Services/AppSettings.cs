@@ -63,6 +63,10 @@ public sealed class AppSettings
     public bool BrowserMessages { get; set; }
     /// <summary>With "New messages": a 3-second peek when a message arrives (not only the dot).</summary>
     public bool BrowserMessagePeek { get; set; } = true;
+    /// <summary>With "New messages": who wrote (person, or group and person), from the site's own notifications.</summary>
+    public bool BrowserMessageSender { get; set; } = true;
+    /// <summary>With the sender: the first words of the message in the peek too.</summary>
+    public bool BrowserMessageText { get; set; }
     [JsonIgnore] public bool AnyBrowserFeature =>
         BrowserDownloads || BrowserAiDone || BrowserGitHub || BrowserMeetings || BrowserMessages;
 

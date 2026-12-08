@@ -1,6 +1,6 @@
-// Runs inside the calendar page: when it shows a reminder notification, also hand its title and
-// text to calendar.js (which passes them on only if "Next meeting" is on). The notification itself
-// is shown as usual.
+// Runs inside the calendar and messaging pages: when the page shows a notification, also hand its
+// title and text to calendar.js / messages.js (which pass them on only if their switch is on).
+// The notification itself is shown as usual.
 (() => {
   const post = (title, options) => {
     try {

@@ -95,7 +95,17 @@ internal sealed class BrowserActivity
         public int Tab;
         public string Site = "";
         public int Count;
+        /// <summary>Who wrote lately (newest last), when "Sender or group" is on.</summary>
+        public readonly List<From> Froms = new();
     }
+
+    /// <summary>One site notification: the chat (person or group), who wrote in a group, and the text if allowed.</summary>
+    public sealed record From(string Chat, string Sender, string Text, DateTime At);
+
+    /// <summary>Someone's name arrived (it may come just before or just after the count goes up).</summary>
+    public event Action<Unread>? SenderArrived;
+
+    public Unread? UnreadOf(BrowserAlert a) => _unread.FirstOrDefault(u => u.Link == a.Link && u.Site == a.Text);
 
     readonly List<Unread> _unread = new();
     public IReadOnlyList<Unread> UnreadSites => _unread.Where(u => u.Count > 0).ToList();
@@ -139,6 +149,7 @@ internal sealed class BrowserActivity
                 // more than before (not the first report when the tab opens), and the user isn't looking at it
                 if (!isNew && count > u.Count && away && _s.BrowserMessagePeek)
                     Alert?.Invoke(new BrowserAlert(AlertKind.Message, name, link, tab, null, count));
+                if (count == 0) u.Froms.Clear(); // read
                 if (u.Count != count || u.Tab != tab)
                 {
                     u.Count = count;
@@ -146,7 +157,66 @@ internal sealed class BrowserActivity
                     Changed?.Invoke();
                 }
                 break;
+
+            case "from" when _s.BrowserMessages && _s.BrowserMessageSender:
+                string app = Clip(BrowserBridge.Str(m, "site"), 30);
+                string chat = Clip(BrowserBridge.Str(m, "chat"), 60);
+                if (chat.Length == 0) break;
+                var f = new From(chat, Clip(BrowserBridge.Str(m, "sender"), 40),
+                    _s.BrowserMessageText ? Clip(BrowserBridge.Str(m, "text"), 80) : "", DateTime.Now);
+                var fu = _unread.FirstOrDefault(x => x.Link == link && x.Site == app);
+                if (fu == null) _unread.Add(fu = new Unread { Link = link, Site = app });
+                if (tab > 0) fu.Tab = tab;
+                fu.Froms.Add(f);
+                if (fu.Froms.Count > 20) fu.Froms.RemoveAt(0);
+                SenderArrived?.Invoke(fu);
+                Changed?.Invoke();
+                break;
         }
+    }
+
+    // ---------------------------------------------------------------- who wrote
+
+    static string Shorten(string s, int max) => s.Length > max ? s[..(max - 1)].TrimEnd() + "…" : s;
+
+    public static string NewMessages(int n) => n <= 1 ? Lang.T("رسالة جديدة", "new message")
+        : Lang.T(n <= 10 ? $"{n} رسائل جديدة" : $"{n} رسالة جديدة", $"{n} new messages");
+
+    static string And(string a, string b) => Lang.T($"{a} و{b}", $"{a} and {b}");
+
+    /// <summary>
+    /// The peek's text from who wrote since it began: "Ahmed · new message", "Work group · Sara",
+    /// "Ahmed and Sara · 3 new messages", or null when no names are known (then the app's name is used).
+    /// </summary>
+    public static string? WhoWrote(IReadOnlyList<From> recent, bool withText)
+    {
+        if (recent.Count == 0) return null;
+        int n = recent.Count;
+        var last = recent[^1];
+        var chats = recent.Select(f => f.Chat).Distinct().ToList();
+        if (chats.Count == 2) return And(Shorten(chats[0], 16), Shorten(chats[1], 16)) + " · " + NewMessages(n);
+        if (chats.Count > 2) return null;
+
+        string chat = Shorten(chats[0], 24);
+        var senders = recent.Select(f => f.Sender).Where(s => s.Length > 0).Distinct().ToList();
+        bool text = withText && last.Text.Length > 0;
+        if (senders.Count == 0) // from a person
+            return text ? $"{chat}: {Shorten(last.Text, 40)}" : $"{chat} · {NewMessages(n)}";
+        if (senders.Count == 1) // a group, one person writing
+        {
+            string who = Shorten(senders[0], 16);
+            return text ? $"{chat} · {who}: {Shorten(last.Text, 32)}" : n > 1 ? $"{chat} · {who} ({n})" : $"{chat} · {who}";
+        }
+        if (senders.Count == 2) return $"{chat} · " + And(Shorten(senders[0], 12), Shorten(senders[1], 12));
+        return $"{chat} · {NewMessages(n)}";
+    }
+
+    /// <summary>"Last message: Work group · Sara" under a site in the big notch's list.</summary>
+    public static string? LastFrom(Unread u)
+    {
+        if (u.Froms.Count == 0) return null;
+        var f = u.Froms[^1];
+        return f.Sender.Length > 0 ? $"{Shorten(f.Chat, 24)} · {Shorten(f.Sender, 16)}" : Shorten(f.Chat, 30);
     }
 
     void OnDownloads(BrowserBridge.Link link, JsonElement m)

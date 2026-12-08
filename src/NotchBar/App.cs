@@ -129,6 +129,8 @@ public sealed class App : Application
         gh = Settings.BrowserGitHub,
         meet = Settings.BrowserMeetings,
         msg = Settings.BrowserMessages,
+        msgName = Settings.BrowserMessages && Settings.BrowserMessageSender,
+        msgText = Settings.BrowserMessages && Settings.BrowserMessageSender && Settings.BrowserMessagePeek && Settings.BrowserMessageText,
     };
 
     bool? _browserOn;

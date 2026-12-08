@@ -55,7 +55,9 @@ public partial class SettingsWindow : Window
         BrowserMeetSwitch.IsChecked = _s.BrowserMeetings;
         BrowserMsgSwitch.IsChecked = _s.BrowserMessages;
         BrowserMsgPeekSwitch.IsChecked = _s.BrowserMessagePeek;
-        BrowserMsgPeekCard.IsEnabled = _s.BrowserMessages;
+        BrowserMsgSenderSwitch.IsChecked = _s.BrowserMessageSender;
+        BrowserMsgTextSwitch.IsChecked = _s.BrowserMessageText;
+        EnableMessageOptions();
         _loading = false;
 
         Wire(LangGroup, v => _s.Language = Enum.Parse<UiLanguage>(v));
@@ -119,10 +121,12 @@ public partial class SettingsWindow : Window
         BrowserMsgSwitch.Click += (_, _) =>
         {
             _s.BrowserMessages = BrowserMsgSwitch.IsChecked == true;
-            BrowserMsgPeekCard.IsEnabled = _s.BrowserMessages; // the peek only matters with messages on
+            EnableMessageOptions();
             _s.Commit();
         };
-        BrowserMsgPeekSwitch.Click += (_, _) => { _s.BrowserMessagePeek = BrowserMsgPeekSwitch.IsChecked == true; _s.Commit(); };
+        BrowserMsgPeekSwitch.Click += (_, _) => { _s.BrowserMessagePeek = BrowserMsgPeekSwitch.IsChecked == true; EnableMessageOptions(); _s.Commit(); };
+        BrowserMsgSenderSwitch.Click += (_, _) => { _s.BrowserMessageSender = BrowserMsgSenderSwitch.IsChecked == true; EnableMessageOptions(); _s.Commit(); };
+        BrowserMsgTextSwitch.Click += (_, _) => { _s.BrowserMessageText = BrowserMsgTextSwitch.IsChecked == true; _s.Commit(); };
         BtnBrowserHow.Click += (_, _) =>
             BrowserSteps.Visibility = BrowserSteps.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         BtnBrowserDone.Click += (_, _) => BrowserSteps.Visibility = Visibility.Collapsed;
@@ -190,6 +194,14 @@ public partial class SettingsWindow : Window
     }
 
     /// <summary>"Connected · Brave", or how to get there.</summary>
+    /// <summary>The message options only matter with what they sit under switched on.</summary>
+    void EnableMessageOptions()
+    {
+        BrowserMsgPeekCard.IsEnabled = _s.BrowserMessages;
+        BrowserMsgSenderCard.IsEnabled = _s.BrowserMessages;
+        BrowserMsgTextCard.IsEnabled = _s.BrowserMessages && _s.BrowserMessagePeek && _s.BrowserMessageSender;
+    }
+
     void UpdateBrowserStatus()
     {
         var links = BrowserBridge.Links;

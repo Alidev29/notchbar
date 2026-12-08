@@ -599,7 +599,25 @@
                     <CheckBox x:Name="BrowserMsgPeekSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}"/>
                     <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                         <TextBlock Style="{StaticResource Label}" Text="لمحة عند كل رسالة"/>
-                        <TextBlock Style="{StaticResource Hint}" Text="يطلع اسم التطبيق وعدد الرسائل 3 ثوانٍ. لا يظهر اسم المرسل ولا نص الرسالة"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="تطلع 3 ثوانٍ لما توصل رسالة وأنت برا التبويب"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border x:Name="BrowserMsgSenderCard" Style="{StaticResource Card}" Margin="48,0,0,4">
+                <DockPanel>
+                    <CheckBox x:Name="BrowserMsgSenderSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}"/>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Style="{StaticResource Label}" Text="اسم المرسل أو القروب"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="يحتاج إشعارات الموقع مسموحة في المتصفح. بدونها يطلع اسم التطبيق بس"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border x:Name="BrowserMsgTextCard" Style="{StaticResource Card}" Margin="48,0,0,4">
+                <DockPanel>
+                    <CheckBox x:Name="BrowserMsgTextSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}"/>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Style="{StaticResource Label}" Text="نص الرسالة"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="أول كلمات الرسالة بعد الاسم. انتبه: أي أحد يشوف شاشتك يقرأها"/>
                     </StackPanel>
                 </DockPanel>
             </Border>

@@ -25,7 +25,7 @@ public partial class NotchWindow
     enum CardKind { None, Meeting, Download, Messages }
 
     const double StripH = 32;   // 26 + 6 gap
-    const double MsgRowH = 30;
+    const double MsgRowH = 30, MsgRowSubH = 40;
     const int MaxDownloadRows = 4;
     const int MaxMessageRows = 5;
 
@@ -48,6 +48,7 @@ public partial class NotchWindow
     ActKind _act;
     double _actW;
     BrowserAlert? _alert, _pendingAlert;
+    DateTime _peekSince; // names that came after this belong to the message peek showing now
     DateTime _pendingAt;
     DispatcherTimer _alertTimer = null!;
     Grid _ring = null!;
@@ -62,6 +63,7 @@ public partial class NotchWindow
 
     CardKind _card;
     int _strips, _cardRows;
+    double _msgRowsH;
     string _shapeSig = "";
     readonly List<Action> _live = new();  // refresh numbers in place while nothing appeared or went
     readonly Dictionary<BrowserActivity.Download, (DateTime At, long Got)> _dlSeen = new();
@@ -71,6 +73,11 @@ public partial class NotchWindow
         _browser = ((App)Application.Current).Browser;
         _browser.Changed += OnBrowserChanged;
         _browser.Alert += OnBrowserAlert;
+        _browser.SenderArrived += u =>
+        {
+            // the name came just after the count went up: put it in the peek that shows
+            if (_alert is { Kind: AlertKind.Message } a && _browser.UnreadOf(a) == u) UpdateActivity();
+        };
 
         _alertTimer = new DispatcherTimer();
         _alertTimer.Tick += (_, _) =>
@@ -124,6 +131,8 @@ public partial class NotchWindow
             if (_alert is { Kind: AlertKind.Message } cur && MessageKey(cur) == key) { ShowAlert(a); return; }
             if (_open || PromptShown) return; // the big notch already lists them
             if (_msgPeekEnded.TryGetValue(key, out var ended) && (DateTime.Now - ended).TotalSeconds < 30) return;
+            // the site's notification (with the name) may come a moment before the count changes
+            _peekSince = DateTime.Now.AddSeconds(-5);
             ShowAlert(a);
             return;
         }
@@ -213,10 +222,18 @@ public partial class NotchWindow
         AlertKind.CiPassed => Lang.T("نجح البناء", "Build passed") + (a.Text.Length > 0 ? " · " + ShortRepo(a.Text) : ""),
         AlertKind.CiFailed => Lang.T("فشل البناء", "Build failed") + (a.Text.Length > 0 ? " · " + ShortRepo(a.Text) : ""),
         AlertKind.Downloaded => Lang.T("تم التنزيل", "Downloaded"),
-        AlertKind.Message => SiteName(a.Text) + " · " + ClockFormat.Digits(a.Count <= 1 ? Lang.T("رسالة جديدة", "new message")
-            : Lang.T(a.Count <= 10 ? $"{a.Count} رسائل جديدة" : $"{a.Count} رسالة جديدة", $"{a.Count} new messages"), _s),
+        AlertKind.Message => ClockFormat.Digits(MessagePeekText(a), _s),
         _ => Lang.T("فشل التنزيل", "Download failed"),
     };
+
+    /// <summary>"Ahmed · new message", "Work group · Sara"…, or "WhatsApp · 3 new messages" when no names are known.</summary>
+    string MessagePeekText(BrowserAlert a)
+    {
+        string? who = null;
+        if (_s.BrowserMessageSender && _browser.UnreadOf(a) is { } u)
+            who = BrowserActivity.WhoWrote(u.Froms.Where(f => f.At >= _peekSince).ToList(), _s.BrowserMessageText);
+        return who ?? SiteName(a.Text) + " · " + BrowserActivity.NewMessages(a.Count);
+    }
 
     static string ShortRepo(string repo) => repo.Contains('/') ? repo[(repo.LastIndexOf('/') + 1)..] : repo;
 
@@ -390,7 +407,7 @@ public partial class NotchWindow
 
         string sig = string.Join("|", card, meet?.GetHashCode(), Lang.En,
             string.Join(",", downloads.Select(d => d.GetHashCode())),
-            card == CardKind.Messages ? string.Join(",", unread.Select(u => u.Site + u.Count)) : "");
+            card == CardKind.Messages ? string.Join(",", unread.Select(u => u.Site + u.Count + RowSub(u))) : "");
         if (sig == _shapeSig)
         {
             foreach (var a in _live) a();
@@ -428,6 +445,7 @@ public partial class NotchWindow
             case CardKind.Messages:
                 var rows = unread.OrderByDescending(u => u.Count).Take(MaxMessageRows).ToList();
                 _cardRows = rows.Count;
+                _msgRowsH = rows.Sum(u => RowSub(u) != null ? MsgRowSubH : MsgRowH);
                 for (int i = 0; i < rows.Count; i++) CardBody.Children.Add(MessageRow(rows[i], last: i == rows.Count - 1));
                 break;
         }
@@ -439,7 +457,7 @@ public partial class NotchWindow
     double CardHeight(double openH) => _card switch
     {
         CardKind.Download when _cardRows > 1 => Math.Max(openH, 8 + 22 + 10 + _cardRows * StripH + 14),
-        CardKind.Messages => Math.Max(openH, 8 + 22 + 10 + _cardRows * MsgRowH + 14),
+        CardKind.Messages => Math.Max(openH, 8 + 22 + 10 + _msgRowsH + 14),
         _ => openH,
     };
 
@@ -666,7 +684,8 @@ public partial class NotchWindow
 
     FrameworkElement MessageRow(BrowserActivity.Unread u, bool last)
     {
-        var g = new Grid { Height = MsgRowH, FlowDirection = Lang.Dir, Background = Brushes.Transparent, Cursor = Cursors.Hand };
+        string? sub = RowSub(u);
+        var g = new Grid { Height = sub != null ? MsgRowSubH : MsgRowH, FlowDirection = Lang.Dir, Background = Brushes.Transparent, Cursor = Cursors.Hand };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -675,8 +694,17 @@ public partial class NotchWindow
             Width = 18, Height = 18, CornerRadius = new CornerRadius(5), Background = SiteColor(u.Site), VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock { Text = u.Site.Length > 0 ? u.Site[..1].ToUpperInvariant() : "?", FontSize = 10.5, FontWeight = FontWeights.Bold, Foreground = White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FlowDirection = FlowDirection.LeftToRight },
         };
-        var name = new TextBlock { Text = SiteName(u.Site), FontSize = 13, Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-        name.SetResourceReference(TextBlock.ForegroundProperty, "NotchFg");
+        var title = new TextBlock { Text = SiteName(u.Site), FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis };
+        title.SetResourceReference(TextBlock.ForegroundProperty, "NotchFg");
+        var name = new StackPanel { Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        name.Children.Add(title);
+        if (sub != null)
+        {
+            // "Last message: Work group · Sara"
+            var line = new TextBlock { Text = Lang.T("آخر رسالة: ", "Last message: ") + sub, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis };
+            line.SetResourceReference(TextBlock.ForegroundProperty, "NotchSub");
+            name.Children.Add(line);
+        }
         var n = new Border
         {
             MinWidth = 20, Height = 17, CornerRadius = new CornerRadius(9), Padding = new Thickness(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center,
@@ -693,6 +721,8 @@ public partial class NotchWindow
         row.MouseLeftButtonUp += (_, e) => { e.Handled = true; BrowserBridge.FocusTab(u.Link, u.Tab); };
         return row;
     }
+
+    string? RowSub(BrowserActivity.Unread u) => _s.BrowserMessageSender ? BrowserActivity.LastFrom(u) : null;
 
     /// <summary>The messages pill in the big notch's header: goes to the site with the most unread.</summary>
     void ClickMessages()

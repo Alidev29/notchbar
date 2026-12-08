@@ -133,8 +133,11 @@ internal static class Lang
             "A countdown from 10 minutes before; the notch opens a minute before. Needs the calendar tab open with its notifications on",
         ["رسائل جديدة"] = "New messages",
         ["لمحة عند كل رسالة"] = "Peek at each message",
-        ["يطلع اسم التطبيق وعدد الرسائل 3 ثوانٍ. لا يظهر اسم المرسل ولا نص الرسالة"] =
-            "Shows the app's name and the number of messages for 3 seconds. Never the sender or the text",
+        ["تطلع 3 ثوانٍ لما توصل رسالة وأنت برا التبويب"] = "Shows for 3 seconds when a message arrives while you're in another tab",
+        ["اسم المرسل أو القروب"] = "Sender or group name",
+        ["يحتاج إشعارات الموقع مسموحة في المتصفح. بدونها يطلع اسم التطبيق بس"] = "Needs the site's notifications allowed in the browser. Without them, only the app's name shows",
+        ["نص الرسالة"] = "Message text",
+        ["أول كلمات الرسالة بعد الاسم. انتبه: أي أحد يشوف شاشتك يقرأها"] = "The first words of the message after the name. Anyone who can see your screen can read them",
         ["نقطة صغيرة بجانب الساعة، والتفاصيل عندما يكبر النوتش. يحتاج التبويب مفتوحاً"] =
             "A small dot next to the clock, details when the notch opens. Needs the tab open",
         ["كل شيء يبقى في جهازك: المتصفح يرسل للنوتش مباشرة بدون إنترنت، ولا يُحفظ شيء. الإضافة تقرأ فقط المواقع المفعّلة هنا."] =

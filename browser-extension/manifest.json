@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "NotchBar Bridge",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Sends browser updates to NotchBar on this PC. Nothing leaves your computer.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1BQ5PDLw0o48N8vqk58z4p0OT6MeHqrbhCTJvr198HiazYykS3QUnJ0SHzNvTB5euKZ46q8C/eph7M9iP99SQlhqsW7HtmFsYPt7HrkPaRyVKkcD5NG0kISp4BUr75NMcb/nq27KXred70g26ts9DZ8WxslZgIlxzI/A7UwvOQf0O5qSV0vN9U1uMH9gQEZ+pHipe8vXOXWvY1x/5n98o+5cX8g6RwuXTWWwYqYLTHhv8LtBJ2jEUDh4xApPOchdNVP2b0QMIgcZAhnBeZ44JnjubYvayOC+Tj6CwT37sZHhy94DQ3UvV71UQblqbweTUfmDfz14/+aVPLVG0SojMQIDAQAB",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
@@ -24,7 +24,8 @@
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://calendar.google.com/*", "https://outlook.live.com/*", "https://outlook.office.com/*", "https://outlook.office365.com/*"],
+      "matches": ["https://calendar.google.com/*", "https://outlook.live.com/*", "https://outlook.office.com/*", "https://outlook.office365.com/*",
+                  "https://web.whatsapp.com/*", "https://web.telegram.org/*", "https://mail.google.com/*", "https://discord.com/*"],
       "js": ["content/notify-hook.js"],
       "world": "MAIN",
       "run_at": "document_start"
