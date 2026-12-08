@@ -61,6 +61,8 @@ public sealed class AppSettings
     public bool BrowserMeetings { get; set; }
     /// <summary>A dot for unread messages (WhatsApp, Telegram, Gmail, Discord).</summary>
     public bool BrowserMessages { get; set; }
+    /// <summary>With "New messages": a 3-second peek when a message arrives (not only the dot).</summary>
+    public bool BrowserMessagePeek { get; set; } = true;
     [JsonIgnore] public bool AnyBrowserFeature =>
         BrowserDownloads || BrowserAiDone || BrowserGitHub || BrowserMeetings || BrowserMessages;
 

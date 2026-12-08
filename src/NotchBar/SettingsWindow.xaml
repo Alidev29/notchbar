@@ -594,6 +594,15 @@
                     </StackPanel>
                 </DockPanel>
             </Border>
+            <Border x:Name="BrowserMsgPeekCard" Style="{StaticResource Card}" Margin="24,0,0,4">
+                <DockPanel>
+                    <CheckBox x:Name="BrowserMsgPeekSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}"/>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Style="{StaticResource Label}" Text="لمحة عند كل رسالة"/>
+                        <TextBlock Style="{StaticResource Hint}" Text="يطلع اسم التطبيق وعدد الرسائل 3 ثوانٍ. لا يظهر اسم المرسل ولا نص الرسالة"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
             <TextBlock Style="{StaticResource Hint}" Margin="2,8,0,0"
                        Text="كل شيء يبقى في جهازك: المتصفح يرسل للنوتش مباشرة بدون إنترنت، ولا يُحفظ شيء. الإضافة تقرأ فقط المواقع المفعّلة هنا."/>
 

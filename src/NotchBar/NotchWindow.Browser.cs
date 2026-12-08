@@ -54,6 +54,9 @@ public partial class NotchWindow
     Ellipse _ringArc = null!;
     Border _actIcon = null!;
     Path _actGlyph = null!;
+    TextBlock _actLetter = null!;
+    // when each app's message peek ended: no new one for the same app within 30 s
+    readonly Dictionary<string, DateTime> _msgPeekEnded = new();
     Ellipse _cMsg = null!;
     BrowserActivity.MeetingInfo? _meetAutoShown;
 
@@ -75,6 +78,7 @@ public partial class NotchWindow
             // keep it while the mouse is on it, so it can be clicked
             if (NotchRoot.IsMouseOver) { _alertTimer.Interval = TimeSpan.FromMilliseconds(1500); return; }
             _alertTimer.Stop();
+            if (_alert is { Kind: AlertKind.Message } m) _msgPeekEnded[MessageKey(m)] = DateTime.Now;
             _alert = null;
             UpdateInputMode();
             UpdateActivity();
@@ -85,7 +89,11 @@ public partial class NotchWindow
         _ring = ring;
         _ringArc = arc;
         _actGlyph = new Path { Width = 9, Height = 9, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        _actIcon = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(8), Child = _actGlyph };
+        _actLetter = new TextBlock { FontSize = 9.5, FontWeight = FontWeights.Bold, Foreground = White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+        var iconContent = new Grid();
+        iconContent.Children.Add(_actGlyph);
+        iconContent.Children.Add(_actLetter);
+        _actIcon = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(8), Child = iconContent };
         CAct.Children.Add(_ring);
         CAct.Children.Add(_actIcon);
 
@@ -109,6 +117,16 @@ public partial class NotchWindow
 
     void OnBrowserAlert(BrowserAlert a)
     {
+        if (a.Kind == AlertKind.Message)
+        {
+            string key = MessageKey(a);
+            // more messages while its peek shows: same peek, new number, 3 s from now
+            if (_alert is { Kind: AlertKind.Message } cur && MessageKey(cur) == key) { ShowAlert(a); return; }
+            if (_open || PromptShown) return; // the big notch already lists them
+            if (_msgPeekEnded.TryGetValue(key, out var ended) && (DateTime.Now - ended).TotalSeconds < 30) return;
+            ShowAlert(a);
+            return;
+        }
         if (_open || PromptShown)
         {
             // the user is looking at the big notch: show it once it closes
@@ -129,6 +147,8 @@ public partial class NotchWindow
         UpdateInputMode(); // clickable even in click-through mode
         UpdateActivity();
     }
+
+    static string MessageKey(BrowserAlert a) => a.Text;
 
     /// <summary>The notch closed: an alert that came while it was open is shown now (if still fresh).</summary>
     void BrowserNotchClosed()
@@ -193,6 +213,8 @@ public partial class NotchWindow
         AlertKind.CiPassed => Lang.T("نجح البناء", "Build passed") + (a.Text.Length > 0 ? " · " + ShortRepo(a.Text) : ""),
         AlertKind.CiFailed => Lang.T("فشل البناء", "Build failed") + (a.Text.Length > 0 ? " · " + ShortRepo(a.Text) : ""),
         AlertKind.Downloaded => Lang.T("تم التنزيل", "Downloaded"),
+        AlertKind.Message => SiteName(a.Text) + " · " + ClockFormat.Digits(a.Count <= 1 ? Lang.T("رسالة جديدة", "new message")
+            : Lang.T(a.Count <= 10 ? $"{a.Count} رسائل جديدة" : $"{a.Count} رسالة جديدة", $"{a.Count} new messages"), _s),
         _ => Lang.T("فشل التنزيل", "Download failed"),
     };
 
@@ -217,6 +239,7 @@ public partial class NotchWindow
             var a = _alert!;
             var (bg, fg, glyph) = a.Kind switch
             {
+                AlertKind.Message => (SiteColor(a.Text), White, ""),
                 AlertKind.AiDone => (SiteBrush(a.Text), White, SparkGlyph),
                 AlertKind.CiPassed or AlertKind.Downloaded => (OkBg, OkFg, CheckGlyph),
                 AlertKind.CiFailed => (FailBg, FailFg, CrossGlyph),
@@ -265,7 +288,12 @@ public partial class NotchWindow
         _actIcon.Visibility = Visibility.Visible;
         _actIcon.Background = bg;
         _actGlyph.Fill = fg;
-        _actGlyph.Data = Geometry.Parse(glyph);
+        // no glyph: the app's first letter (W for WhatsApp…), like its row in the list
+        bool letter = glyph.Length == 0;
+        _actGlyph.Visibility = letter ? Visibility.Collapsed : Visibility.Visible;
+        _actLetter.Visibility = letter ? Visibility.Visible : Visibility.Collapsed;
+        if (letter) _actLetter.Text = _alert?.Text is { Length: > 0 } site ? site[..1].ToUpperInvariant() : "?";
+        else _actGlyph.Data = Geometry.Parse(glyph);
     }
 
     /// <summary>Called by ApplyLayout after the normal small-notch arrangement: the browser thing takes its slots.</summary>

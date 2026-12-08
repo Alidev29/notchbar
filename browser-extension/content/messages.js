@@ -15,7 +15,8 @@
 
   function check() {
     const n = count();
-    if (n !== sent) { sent = n; NB.send({ t: "unread", site: SITE, count: n }); }
+    // "away": the notch shows a peek for a new message only when this tab isn't the one in front
+    if (n !== sent) { sent = n; NB.send({ t: "unread", site: SITE, count: n, away: NB.away() }); }
   }
 
   NB.watch(() => {

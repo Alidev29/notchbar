@@ -132,6 +132,9 @@ internal static class Lang
         ["عدّ تنازلي قبل 10 دقائق، ويكبر النوتش قبل دقيقة. يحتاج تبويب التقويم مفتوحاً وتنبيهاته مفعّلة"] =
             "A countdown from 10 minutes before; the notch opens a minute before. Needs the calendar tab open with its notifications on",
         ["رسائل جديدة"] = "New messages",
+        ["لمحة عند كل رسالة"] = "Peek at each message",
+        ["يطلع اسم التطبيق وعدد الرسائل 3 ثوانٍ. لا يظهر اسم المرسل ولا نص الرسالة"] =
+            "Shows the app's name and the number of messages for 3 seconds. Never the sender or the text",
         ["نقطة صغيرة بجانب الساعة، والتفاصيل عندما يكبر النوتش. يحتاج التبويب مفتوحاً"] =
             "A small dot next to the clock, details when the notch opens. Needs the tab open",
         ["كل شيء يبقى في جهازك: المتصفح يرسل للنوتش مباشرة بدون إنترنت، ولا يُحفظ شيء. الإضافة تقرأ فقط المواقع المفعّلة هنا."] =

@@ -54,6 +54,8 @@ public partial class SettingsWindow : Window
         BrowserGhSwitch.IsChecked = _s.BrowserGitHub;
         BrowserMeetSwitch.IsChecked = _s.BrowserMeetings;
         BrowserMsgSwitch.IsChecked = _s.BrowserMessages;
+        BrowserMsgPeekSwitch.IsChecked = _s.BrowserMessagePeek;
+        BrowserMsgPeekCard.IsEnabled = _s.BrowserMessages;
         _loading = false;
 
         Wire(LangGroup, v => _s.Language = Enum.Parse<UiLanguage>(v));
@@ -114,7 +116,13 @@ public partial class SettingsWindow : Window
         BrowserAiSwitch.Click += (_, _) => { _s.BrowserAiDone = BrowserAiSwitch.IsChecked == true; _s.Commit(); };
         BrowserGhSwitch.Click += (_, _) => { _s.BrowserGitHub = BrowserGhSwitch.IsChecked == true; _s.Commit(); };
         BrowserMeetSwitch.Click += (_, _) => { _s.BrowserMeetings = BrowserMeetSwitch.IsChecked == true; _s.Commit(); };
-        BrowserMsgSwitch.Click += (_, _) => { _s.BrowserMessages = BrowserMsgSwitch.IsChecked == true; _s.Commit(); };
+        BrowserMsgSwitch.Click += (_, _) =>
+        {
+            _s.BrowserMessages = BrowserMsgSwitch.IsChecked == true;
+            BrowserMsgPeekCard.IsEnabled = _s.BrowserMessages; // the peek only matters with messages on
+            _s.Commit();
+        };
+        BrowserMsgPeekSwitch.Click += (_, _) => { _s.BrowserMessagePeek = BrowserMsgPeekSwitch.IsChecked == true; _s.Commit(); };
         BtnBrowserHow.Click += (_, _) =>
             BrowserSteps.Visibility = BrowserSteps.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         BtnBrowserDone.Click += (_, _) => BrowserSteps.Visibility = Visibility.Collapsed;

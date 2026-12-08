@@ -131,8 +131,14 @@ internal sealed class BrowserActivity
             case "unread" when _s.BrowserMessages:
                 string name = Clip(BrowserBridge.Str(m, "site"), 30);
                 int count = (int)Math.Clamp(BrowserBridge.Num(m, "count"), 0, 999);
+                // older extensions don't say whether the tab is in front: then treat it as away
+                bool away = !m.TryGetProperty("away", out var aw) || aw.ValueKind != JsonValueKind.False;
                 var u = _unread.FirstOrDefault(x => x.Link == link && x.Site == name);
+                bool isNew = u == null;
                 if (u == null) _unread.Add(u = new Unread { Link = link, Site = name });
+                // more than before (not the first report when the tab opens), and the user isn't looking at it
+                if (!isNew && count > u.Count && away && _s.BrowserMessagePeek)
+                    Alert?.Invoke(new BrowserAlert(AlertKind.Message, name, link, tab, null, count));
                 if (u.Count != count || u.Tab != tab)
                 {
                     u.Count = count;
@@ -261,7 +267,7 @@ internal sealed class BrowserActivity
     }
 }
 
-internal enum AlertKind { AiDone, CiPassed, CiFailed, Downloaded, DownloadFailed }
+internal enum AlertKind { AiDone, CiPassed, CiFailed, Downloaded, DownloadFailed, Message }
 
 /// <summary>A short moment on the notch. Clicking it focuses <see cref="Tab"/> or opens <see cref="Path"/>.</summary>
-internal sealed record BrowserAlert(AlertKind Kind, string Text, BrowserBridge.Link? Link, int Tab, string? Path);
+internal sealed record BrowserAlert(AlertKind Kind, string Text, BrowserBridge.Link? Link, int Tab, string? Path, int Count = 0);
