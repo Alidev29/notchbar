@@ -208,6 +208,8 @@ public partial class NotchWindow : Window
         _timer.Alert += OnTimerAlert;
         BuildStatus();
         InitBrowser();
+        TouchpadScroll.Attach(MixerScroll);
+        TouchpadScroll.Attach(DevicesScroll);
         ETime.MouseLeftButtonUp += (_, e) => { e.Handled = true; ShowTimer(true); };
         BigTime.MouseLeftButtonUp += (_, e) => { e.Handled = true; ShowTimer(true); };
         BtnTimerClock.Click += (_, _) => ShowTimer(true);

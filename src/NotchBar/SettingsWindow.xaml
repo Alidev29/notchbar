@@ -272,7 +272,7 @@
         </Style>
     </Window.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="24,8,24,24">
 
             <TextBlock Style="{StaticResource Section}" Text="المظهر"/>

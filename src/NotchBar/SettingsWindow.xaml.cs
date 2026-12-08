@@ -24,6 +24,7 @@ public partial class SettingsWindow : Window
         catch { }
 
         Localize(true);
+        TouchpadScroll.Attach(PageScroll);
 
         _loading = true;
         Select(LangGroup, _s.Language.ToString());

@@ -500,7 +500,7 @@
                                        VerticalAlignment="Center" HorizontalAlignment="Right" FlowDirection="RightToLeft"
                                        Margin="8,0,4,0" TextTrimming="CharacterEllipsis"/>
                         </DockPanel>
-                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False">
+                        <ScrollViewer x:Name="DevicesScroll" Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False">
                             <StackPanel x:Name="DeviceRows" FlowDirection="RightToLeft"/>
                         </ScrollViewer>
                         <TextBlock x:Name="DevicesError" Grid.Row="2" FontSize="11" Foreground="#FB7185" TextWrapping="Wrap"
@@ -520,7 +520,7 @@
                             <TextBlock x:Name="MixerTitle" Text="الأصوات" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource NotchFg}"
                                        VerticalAlignment="Center" HorizontalAlignment="Right" FlowDirection="RightToLeft" Margin="8,0,4,0"/>
                         </DockPanel>
-                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False">
+                        <ScrollViewer x:Name="MixerScroll" Grid.Row="1" VerticalScrollBarVisibility="Hidden" Focusable="False">
                             <StackPanel x:Name="MixerRows"/>
                         </ScrollViewer>
                         <TextBlock x:Name="MixerEmpty" Grid.Row="1" Text="لا يوجد برنامج يشغّل صوتاً الآن" FontSize="12"
