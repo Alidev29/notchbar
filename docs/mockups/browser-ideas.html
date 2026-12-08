@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NotchBar — أفكار من المتصفح</title>
+<style>
+:root{--g100:#f3f4f6;--g200:#e5e7eb;--g400:#9ca3af;--g500:#6b7280;--g600:#4b5563;--g900:#111827;--accent:#60a5fa;--ok:#4ade80;--bad:#f87171}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Segoe UI Variable Text","Segoe UI",Tahoma,system-ui,sans-serif;background:var(--g100);color:var(--g900);line-height:1.6}
+.wrap{max-width:1000px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:24px;font-weight:600}
+h2{font-size:18px;font-weight:600;margin:36px 0 6px}
+.lead{color:var(--g500);font-size:15px;margin-top:4px}
+.note{color:var(--g500);font-size:13px}
+
+/* rules */
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-top:14px}
+.rule{background:#fff;border:1px solid var(--g200);border-radius:12px;padding:12px 14px;font-size:13px;color:var(--g600)}
+.rule b{display:block;color:var(--g900);font-size:14px}
+
+/* stage */
+.stage{position:sticky;top:0;z-index:5;height:250px;border-radius:16px;overflow:hidden;border:1px solid var(--g200);margin-top:16px;
+  background:radial-gradient(120% 90% at 70% 110%,#0ea5e9 0%,transparent 55%),radial-gradient(80% 80% at 10% 0%,#fde68a 0%,transparent 60%),linear-gradient(160deg,#e0f2fe,#7dd3fc 60%,#075985)}
+.win{position:absolute;inset:120px 70px 0;background:rgba(255,255,255,.92);border-radius:8px 8px 0 0}
+.win i{display:block;height:8px;border-radius:4px;background:var(--g200);margin:18px 22px 0}
+.caption{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);font-size:12px;color:#fff;background:rgba(0,0,0,.45);padding:4px 12px;border-radius:8px;white-space:nowrap;transition:opacity .2s}
+
+.notch{position:absolute;top:0;left:50%;transform:translateX(-50%);display:flex;direction:ltr}
+.ear{width:10px;height:10px}
+.ear.l{background:radial-gradient(circle at 0 100%,transparent 10px,#000 10.5px)}
+.ear.r{background:radial-gradient(circle at 100% 100%,transparent 10px,#000 10.5px)}
+.body{position:relative;width:92px;height:26px;background:#000;border-radius:0 0 14px 14px;overflow:hidden;color:#f9fafb;
+  transition:width .42s cubic-bezier(.34,1.3,.64,1),height .42s cubic-bezier(.34,1.3,.64,1),border-radius .3s}
+.view{position:absolute;inset:0;opacity:0;transition:opacity .16s;pointer-events:none}
+.view.on{opacity:1;transition-delay:.12s;pointer-events:auto}
+.sm{display:flex;align-items:center;justify-content:space-between;padding:0 10px;height:100%;font-size:12px;gap:8px}
+.time{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.sm .center{flex:1;text-align:center}
+.ico{width:16px;height:16px;border-radius:50%;display:grid;place-items:center;font-size:10px;flex:none}
+.ring{width:16px;height:16px;flex:none}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--accent);flex:none}
+.lg{padding:12px 18px;height:100%;display:flex;flex-direction:column;gap:8px;direction:rtl}
+.lg .head{display:flex;justify-content:space-between;font-size:12px;color:#9ca3af}
+.lg .title{font-size:15px;font-weight:600}
+.lg .sub{font-size:12px;color:#9ca3af}
+.bar{height:4px;border-radius:2px;background:rgba(255,255,255,.15);overflow:hidden}
+.bar b{display:block;height:100%;background:var(--accent);width:0;transition:width .3s}
+.btns{display:flex;gap:6px;margin-top:auto}
+.pill{font-size:12px;border-radius:999px;padding:4px 12px;background:rgba(255,255,255,.12)}
+.pill.main{background:#f9fafb;color:#111827;font-weight:600}
+.msg{display:flex;align-items:center;gap:8px;font-size:13px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.07)}
+.msg .n{margin-inline-start:auto;background:var(--accent);color:#0b1220;border-radius:999px;font-size:11px;padding:0 7px;font-weight:600}
+.app{width:20px;height:20px;border-radius:6px;display:grid;place-items:center;font-size:11px;font-weight:700;color:#fff;flex:none}
+
+/* idea cards */
+.ideas{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-top:12px}
+.idea{background:#fff;border:1px solid var(--g200);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:6px}
+.idea h3{font-size:16px;font-weight:600;display:flex;align-items:center;gap:8px}
+.idea .num{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--g900);color:#fff;font-size:12px}
+.idea p{font-size:13px;color:var(--g600)}
+.idea .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.chip{font-size:11px;border-radius:999px;padding:1px 9px;background:var(--g100);color:var(--g600)}
+.chip.good{background:#dcfce7;color:#166534}
+.chip.warn{background:#fef3c7;color:#92400e}
+.idea button{margin-top:auto;align-self:flex-start;font:inherit;font-size:13px;border:0;border-radius:8px;padding:6px 14px;background:var(--g900);color:#fff;cursor:pointer}
+.idea.later{opacity:.75}
+.ask{background:#fff;border:1px solid var(--g200);border-radius:12px;padding:16px 18px;margin-top:12px;font-size:14px}
+.ask li{margin:6px 22px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>أفكار من المتصفح للنوتش</h1>
+  <p class="lead">أشياء تحدث في Brave وتهمّك في لحظتها، فتظهر على النوتش ثم تختفي. اضغط «شاهد» تحت أي فكرة لترى شكلها.</p>
+
+  <div class="rules">
+    <div class="rule"><b>١. يظهر وقت الحاجة فقط</b>ثم يختفي. لا عدّادات دائمة تزحم النوتش.</div>
+    <div class="rule"><b>٢. شيء واحد في النوتش الصغير</b>حسب الأهمية: اجتماع ← مؤقت ← تنزيل ← تنبيه. الباقي في النوتش الكبير.</div>
+    <div class="rule"><b>٣. كل فكرة تُشغَّل وحدها</b>من الإعدادات، وكلها مطفأة في البداية.</div>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="win"><i style="width:40%"></i><i style="width:70%"></i><i style="width:55%"></i></div>
+    <div class="notch"><div class="ear l"></div>
+      <div class="body" id="body">
+        <div class="view sm on" id="vClock"><span></span><span class="time center">10:42</span><span></span></div>
+
+        <!-- 1 download -->
+        <div class="view sm" id="vDlS"><svg class="ring" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="2"/><circle id="dlRing" cx="8" cy="8" r="6.5" fill="none" stroke="#60a5fa" stroke-width="2" stroke-linecap="round" stroke-dasharray="40.8" stroke-dashoffset="40.8" transform="rotate(-90 8 8)"/></svg><span class="time center">10:42</span><span id="dlPct" style="font-variant-numeric:tabular-nums">0%</span></div>
+        <div class="view sm" id="vDlDone"><span class="ico" style="background:var(--ok);color:#052e16">✓</span><span class="center">تم التنزيل</span><span class="time">10:42</span></div>
+        <div class="view lg" id="vDlL"><div class="head"><span>تنزيل</span><span id="dlSize">0 / 84 م.ب</span></div>
+          <div class="title" style="direction:ltr;text-align:right">project-assets.zip</div><div class="bar"><b id="dlBar"></b></div>
+          <div class="btns"><span class="pill main">فتح</span><span class="pill">إظهار في المجلد</span></div></div>
+
+        <!-- 2 done alerts -->
+        <div class="view sm" id="vAi"><span class="ico" style="background:#d97757;color:#fff">✦</span><span class="center">Claude انتهى من الرد</span><span class="time">10:42</span></div>
+        <div class="view sm" id="vCi"><span class="ico" style="background:var(--ok);color:#052e16">✓</span><span class="center">نجح البناء · notchbar</span><span class="time">10:43</span></div>
+
+        <!-- 3 meeting -->
+        <div class="view sm" id="vMeetS"><span class="ico" style="background:#a78bfa;color:#1e1b4b">▣</span><span class="center" id="meetIn">بعد 10 د</span><span class="time">10:50</span></div>
+        <div class="view lg" id="vMeetL"><div class="head"><span>اجتماع</span><span id="meetIn2">بعد دقيقة</span></div>
+          <div class="title">مراجعة التصميم الأسبوعية</div><div class="sub">11:00 – 11:30 · Google Meet</div>
+          <div class="btns"><span class="pill main">انضمام</span><span class="pill">لاحقاً</span></div></div>
+
+        <!-- 4 messages -->
+        <div class="view sm" id="vMsgS"><span></span><span class="time center">10:42</span><span class="dot"></span></div>
+        <div class="view lg" id="vMsgL"><div class="head"><span>رسائل جديدة</span><span>10:42</span></div>
+          <div class="msg"><span class="app" style="background:#22c55e">W</span>واتساب<span class="n">3</span></div>
+          <div class="msg"><span class="app" style="background:#38bdf8">T</span>تيليجرام<span class="n">1</span></div>
+          <div class="msg" style="border:0"><span class="app" style="background:#ef4444">G</span>Gmail<span class="n">2</span></div></div>
+      </div>
+      <div class="ear r"></div></div>
+    <div class="caption" id="caption">اختر فكرة من الأسفل</div>
+  </div>
+
+  <h2>المقترح</h2>
+  <div class="ideas">
+    <div class="idea">
+      <h3><span class="num">١</span>تقدّم التنزيل</h3>
+      <p>حلقة صغيرة ونسبة وأنت تنزّل ملفاً، و«تم التنزيل» عند الانتهاء. اضغط النوتش لفتح الملف أو مجلده.</p>
+      <div class="meta"><span class="chip good">لا يتعطل أبداً</span><span class="chip">من المتصفح نفسه، لا يحتاج موقعاً</span></div>
+      <button data-demo="dl">شاهد</button>
+    </div>
+    <div class="idea">
+      <h3><span class="num">٢</span>«انتهى» للمهام الطويلة</h3>
+      <p>تسأل Claude أو ChatGPT وتروح لنافذة ثانية؛ النوتش يخبرك لما يخلص الرد. ونفسها لـ GitHub: نجح البناء أو فشل.</p>
+      <div class="meta"><span class="chip good">مفيد جداً يومياً</span><span class="chip warn">قارئ لكل موقع</span></div>
+      <button data-demo="done">شاهد</button>
+    </div>
+    <div class="idea">
+      <h3><span class="num">٣</span>الاجتماع القادم</h3>
+      <p>من تقويم Google أو Outlook: «بعد 10 د» قبل الموعد، وقبل دقيقة يكبر النوتش وحده بزر «انضمام».</p>
+      <div class="meta"><span class="chip good">يظهر قبل الموعد فقط</span><span class="chip warn">يحتاج التقويم مفتوحاً أو فحصاً كل دقائق</span></div>
+      <button data-demo="meet">شاهد</button>
+    </div>
+    <div class="idea">
+      <h3><span class="num">٤</span>رسائل جديدة</h3>
+      <p>نقطة واحدة صغيرة لكل الرسائل (واتساب ويب، تيليجرام، Gmail…)، والتفاصيل عندما يكبر النوتش.</p>
+      <div class="meta"><span class="chip">اختياري</span><span class="chip warn">أقرب فكرة للزحمة، لذلك نقطة فقط</span></div>
+      <button data-demo="msg">شاهد</button>
+    </div>
+  </div>
+
+  <h2>لاحقاً، حسب حاجتك</h2>
+  <div class="ideas">
+    <div class="idea later"><h3>نتيجة مباراة مباشرة</h3><p>تظهر أثناء المباراة فقط ثم تختفي.</p></div>
+    <div class="idea later"><h3>تتبّع طلب</h3><p>أمازون وغيره: «في الطريق» و«وصل». كثير من تطبيقات التوصيل للجوال فقط.</p></div>
+    <div class="idea later"><h3>سعر سهم أو عملة</h3><p>مفيد لكنه رقم دائم، فيُعرض في النوتش الكبير فقط.</p></div>
+  </div>
+
+  <div class="ask">
+    <b>اختر</b> أي الأفكار تريدها (رقم أو أكثر)، أو اقترح موقعاً تستخدمه كثيراً. بعدها أعمل ملف HTML مفصّل للمختار: الشكل في كل الحالات، وصفحة الإعدادات.
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const body = $('body');
+const SIZE = {s:[92,26,14], m:[230,26,14], l:[380,166,22]};
+let timers = [];
+function later(ms, f){ timers.push(setTimeout(f, ms)); }
+function stop(){ timers.forEach(clearTimeout); timers = []; clearInterval(window._iv); }
+function view(id, size, cap){
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === id));
+  const [w,h,r] = SIZE[size];
+  body.style.width = w + 'px'; body.style.height = h + 'px'; body.style.borderRadius = `0 0 ${r}px ${r}px`;
+  if (cap) $('caption').textContent = cap;
+}
+function scroll(){ $('stage').scrollIntoView({behavior:'smooth', block:'start'}); }
+
+const demos = {
+  dl(){
+    let p = 0;
+    view('vDlS','m','وأنت تنزّل: حلقة ونسبة بجانب الساعة');
+    window._iv = setInterval(() => {
+      p = Math.min(100, p + 3 + Math.random()*4);
+      $('dlRing').style.strokeDashoffset = 40.8 * (1 - p/100);
+      $('dlPct').textContent = Math.round(p) + '%';
+      $('dlBar').style.width = p + '%';
+      $('dlSize').textContent = Math.round(84*p/100) + ' / 84 م.ب';
+      if (p >= 100){ clearInterval(window._iv);
+        view('vDlDone','m','انتهى: «تم التنزيل» ثانيتين');
+        later(2200, () => view('vDlL','l','اضغط النوتش: فتح الملف أو مجلده'));
+        later(5500, () => view('vClock','s','ثم يرجع للساعة'));
+      }
+      if (p > 45 && p < 52 && !window._shown){ window._shown = true; view('vDlL','l','مرّر الماوس: التفاصيل'); later(2000, () => view('vDlS','m','وأنت تنزّل: حلقة ونسبة بجانب الساعة')); }
+    }, 180);
+    window._shown = false;
+  },
+  done(){
+    view('vClock','s','تسأل Claude وتروح لنافذة ثانية…');
+    later(1600, () => view('vAi','m','لما يخلص الرد: لمحة 3 ثوانٍ، والضغط ينقلك للتبويب'));
+    later(4800, () => view('vClock','s','يختفي'));
+    later(6200, () => view('vCi','m','ونفسها لـ GitHub: نجح البناء (أو فشل بالأحمر)'));
+    later(9400, () => view('vClock','s','يختفي'));
+  },
+  meet(){
+    let m = 10;
+    view('vMeetS','m','قبل الموعد بـ 10 دقائق: عدّ تنازلي بجانب الساعة');
+    window._iv = setInterval(() => {
+      m--;
+      $('meetIn').textContent = 'بعد ' + m + ' د';
+      if (m === 1){ clearInterval(window._iv);
+        view('vMeetL','l','قبل دقيقة: يكبر وحده بزر «انضمام»');
+        later(4000, () => view('vClock','s','بعد الانضمام أو «لاحقاً» يرجع للساعة'));
+      }
+    }, 450);
+  },
+  msg(){
+    view('vClock','s','لا رسائل: لا شيء');
+    later(1400, () => view('vMsgS','s','رسالة جديدة: نقطة صغيرة فقط بجانب الساعة'));
+    later(3600, () => view('vMsgL','l','مرّر الماوس: من أين وكم'));
+    later(6800, () => view('vMsgS','s','تبقى النقطة حتى تقرأها'));
+  },
+};
+document.querySelectorAll('[data-demo]').forEach(b => b.onclick = () => { stop(); scroll(); setTimeout(() => demos[b.dataset.demo](), 300); });
+</script>
+</body>
+</html>
